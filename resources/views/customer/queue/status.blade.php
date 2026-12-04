@@ -61,8 +61,8 @@
                         'active'    => ['icon' => 'M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z', 'label' => 'Check-in Berhasil — Menunggu Panggilan', 'animate' => false],
                         'pending'   => ['icon' => 'M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z', 'label' => 'Menunggu Check-in', 'animate' => false],
                         'completed' => ['icon' => 'M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z', 'label' => 'Layanan Selesai — Terima Kasih!', 'animate' => false],
-                        'skipped'   => ['icon' => 'M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z', 'label' => 'Antrean Dilewati', 'animate' => false],
-                        'expired'   => ['icon' => 'M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z', 'label' => 'Antrean Kedaluwarsa', 'animate' => false],
+                        'skipped'   => ['icon' => 'M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z', 'label' => $queue->canRescue() ? 'Antrean Dilewati — Bisa Diselamatkan' : 'Antrean Dilewati', 'animate' => false],
+                        'expired'   => ['icon' => 'M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z', 'label' => $queue->rescue_deadline ? 'Antrean Hangus' : 'Antrean Kedaluwarsa', 'animate' => false],
                     ];
                     $cfg = $statusConfig[$queue->status] ?? ['icon' => '', 'label' => $queue->status_label, 'animate' => false];
                 @endphp
@@ -216,6 +216,28 @@
             </div>
             @endif
 
+            {{-- Antrean dilewati tapi masih dalam masa penyelamatan --}}
+            @if($queue->canRescue())
+            <div class="bg-amber-50 border-2 border-amber-200 rounded-2xl p-4" data-rescue-card
+                 data-rescue-deadline="{{ $queue->rescue_deadline?->toIso8601String() }}">
+                <div class="flex items-start gap-3">
+                    <div class="w-10 h-10 bg-amber-100 rounded-xl flex items-center justify-center flex-shrink-0">
+                        <svg class="w-5 h-5 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                    </div>
+                    <div class="min-w-0">
+                        <p class="text-amber-900 font-bold text-sm">Selamatkan Antrean Anda</p>
+                        <p class="text-amber-700 text-xs mt-1">
+                            Scan QR di loket <strong>{{ $queue->branch->name }}</strong> sebelum
+                            <strong>{{ $queue->rescue_deadline?->translatedFormat('H:i') }}</strong>
+                            (<span id="rescue-countdown">{{ $queue->rescue_minutes_left }}</span> menit lagi).
+                            Antrean {{ $queue->queue_number }} aktif kembali dan Anda dipanggil lebih dulu
+                            (langsung bila kursi kosong). Lewat batas ini antrean hangus.
+                        </p>
+                    </div>
+                </div>
+            </div>
+            @endif
+
             {{-- Near alert: tinggal ≤3 antrean lagi (server kirim push sekali) --}}
             @if($queue->isActive_or_Pending() && ! $queue->isCalled() && ($queue->ahead_count ?? 99) <= 3)
             <div class="bg-amber-50 border-2 border-amber-200 rounded-2xl p-4">
@@ -304,6 +326,24 @@
 @include('components.qr-scanner')
 @push('scripts')
 <script>
+// --- Hitung mundur masa penyelamatan (scan ulang setelah dilewati) -----------
+(function () {
+    const countdown = document.getElementById('rescue-countdown');
+    const card = document.querySelector('[data-rescue-card]');
+    if (!countdown || !card) return;
+
+    const deadline = new Date(card.dataset.rescueDeadline).getTime();
+    const tick = () => {
+        const minutes = Math.max(0, Math.ceil((deadline - Date.now()) / 60000));
+        countdown.textContent = minutes;
+        if (minutes <= 0) {
+            card.innerHTML = '<p class="text-amber-800 text-xs font-semibold">Masa penyelamatan sudah habis — antrean hangus. Silakan ambil antrean baru.</p>';
+        }
+    };
+    tick();
+    setInterval(tick, 30000);
+})();
+
 // --- Live Polling -------------------------------------------------------------
 const pollUrl  = "{{ route('customer.queue.poll', $queue) }}";
 let prevStatus = "{{ $queue->status }}";

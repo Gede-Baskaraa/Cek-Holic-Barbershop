@@ -25,6 +25,10 @@ class QueueController extends Controller
 
         $user = Auth::user();
 
+        // Antrean yang dilewati tapi masih bisa diselamatkan (scan QR ulang)
+        $rescue = app(\App\Services\QueueRescueService::class);
+        $rescue->expireStale();
+
         // Get all active queues for this customer across all branches
         $activeQueues = Queue::with(['branch', 'barber', 'service'])
             ->where('customer_id', $user->id)
@@ -32,9 +36,18 @@ class QueueController extends Controller
             ->whereDate('created_at', today())
             ->get();
 
+        $rescueQueues = Queue::with(['branch', 'barber', 'service'])
+            ->where('customer_id', $user->id)
+            ->where('status', Queue::STATUS_SKIPPED)
+            ->whereDate('created_at', today())
+            ->whereNotNull('rescue_deadline')
+            ->where('rescue_deadline', '>', now())
+            ->orderBy('rescue_deadline')
+            ->get();
+
         $branches = Branch::where('is_active', true)->get();
 
-        return view('customer.dashboard', compact('activeQueues', 'branches'));
+        return view('customer.dashboard', compact('activeQueues', 'rescueQueues', 'branches'));
     }
 
     /**
@@ -179,34 +192,11 @@ class QueueController extends Controller
 
         $queue->load(['branch', 'barber', 'service']);
 
-        // Queues ahead in same barber queue (with actual service durations)
-        $aheadQueues = Queue::where('barber_id', $queue->barber_id)
-            ->whereIn('status', ['active', 'called', 'pending'])
-            ->whereDate('created_at', today())
-            ->where('id', '<', $queue->id)
-            ->with('service')
-            ->get();
-
+        // Antrean di depan — sudah memperhitungkan prioritas hasil penyelamatan
+        $aheadQueues  = $queue->queuesAhead();
         $queuesAhead  = $aheadQueues->whereIn('status', ['active', 'called'])->count();
         $pendingAhead = $aheadQueues->where('status', 'pending')->count();
-
-        // Calculate wait: sum each queue's own service duration
-        $waitMinutes = 0;
-        foreach ($aheadQueues as $aq) {
-            $dur = (int) ($aq->service?->duration_minutes ?? 30);
-
-            if (in_array($aq->status, ['called', 'active'])) {
-                // Already being served — subtract elapsed time since check-in
-                $startedAt = $aq->checked_in_at ?? $aq->called_at ?? $aq->created_at;
-                $elapsed   = (int) round(max(0, Carbon::parse($startedAt)->diffInMinutes(now())));
-                $remaining = (int) max(0, $dur - $elapsed);
-                $waitMinutes += $remaining;
-            } else {
-                // Pending — full duration still to come
-                $waitMinutes += $dur;
-            }
-        }
-        $waitMinutes = (int) round($waitMinutes);
+        $waitMinutes  = $queue->estimated_wait_minutes;
 
         // Currently serving queue number at same barber
         $currentServing = Queue::where('barber_id', $queue->barber_id)
@@ -231,34 +221,14 @@ class QueueController extends Controller
         $queue->refresh();
         $queue->load(['barber', 'service']);
 
-        $aheadQueues = Queue::where('barber_id', $queue->barber_id)
-            ->whereIn('status', ['active', 'called', 'pending'])
-            ->whereDate('created_at', today())
-            ->where('id', '<', $queue->id)
-            ->with('service')
-            ->get();
-
+        // Antrean di depan & estimasi — sadar prioritas hasil penyelamatan
+        $aheadQueues  = $queue->queuesAhead();
         $queuesAhead  = $aheadQueues->whereIn('status', ['active', 'called'])->count();
         $pendingAhead = $aheadQueues->where('status', 'pending')->count();
 
-        $waitMinutes = 0;
-        foreach ($aheadQueues as $aq) {
-            $dur = (int) ($aq->service?->duration_minutes ?? 30);
-            if (in_array($aq->status, ['called', 'active'])) {
-                $startedAt   = $aq->checked_in_at ?? $aq->called_at ?? $aq->created_at;
-                $elapsed     = (int) round(max(0, Carbon::parse($startedAt)->diffInMinutes(now())));
-                $waitMinutes += (int) max(0, $dur - $elapsed);
-            } else {
-                $waitMinutes += $dur;
-            }
-        }
-        $waitMinutes = (int) round($waitMinutes);
+        $waitMinutes = $queue->estimated_wait_minutes;
 
-        $position = Queue::where('barber_id', $queue->barber_id)
-            ->whereIn('status', ['active', 'called', 'pending'])
-            ->whereDate('created_at', today())
-            ->where('id', '<=', $queue->id)
-            ->count();
+        $position = $queue->position_in_queue;
 
         $currentServing = Queue::where('barber_id', $queue->barber_id)
             ->whereIn('status', ['called', 'active'])
@@ -340,6 +310,33 @@ class QueueController extends Controller
                     ->with('info', '✅ Anda sudah tervalidasi. Silakan tunggu dipanggil.');
             }
 
+            // Antrean yang dilewati bisa diselamatkan dengan scan ulang selama
+            // belum lewat tenggat (60 menit / sebelum cabang tutup − durasi layanan).
+            $rescue = app(\App\Services\QueueRescueService::class);
+            $rescue->expireStale();
+
+            $skipped = Queue::where('customer_id', $user->id)
+                ->where('branch_id', $branch->id)
+                ->where('status', Queue::STATUS_SKIPPED)
+                ->whereDate('created_at', today())
+                ->orderByDesc('id')
+                ->first();
+
+            if ($skipped) {
+                if (! $skipped->canRescue()) {
+                    return redirect()->route('customer.dashboard')
+                        ->with('error', "Masa penyelamatan antrean {$skipped->queue_number} sudah habis — antrean hangus. Silakan ambil antrean baru.");
+                }
+
+                [$rescued, $immediate] = $rescue->rescue($skipped);
+
+                return redirect()->route('customer.queue.status', $rescued)->with(
+                    'success',
+                    $immediate
+                        ? "✅ Antrean {$rescued->queue_number} diselamatkan! Anda langsung dipanggil ke kursi {$rescued->barber?->name}."
+                        : "✅ Antrean {$rescued->queue_number} diselamatkan! Anda akan dipanggil tepat setelah pelanggan yang sedang dilayani selesai."
+                );
+            }
             return redirect()->route('customer.dashboard')
                 ->with('error', "Tidak ada antrean aktif di cabang {$branch->name} hari ini. Silakan ambil antrean terlebih dahulu.");
         }

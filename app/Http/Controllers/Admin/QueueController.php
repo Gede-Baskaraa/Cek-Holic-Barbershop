@@ -90,7 +90,8 @@ class QueueController extends Controller
     public function manage(Request $request): View
     {
         Queue::expirePending();
-        Queue::autoSkipCalled();
+        app(\App\Services\QueueRescueService::class)->autoSkipCalled();
+        app(\App\Services\QueueRescueService::class)->expireStale();
 
         $branches = Branch::where('is_active', true)->with('barbers')->get();
         // Pilihan cabang persisten: query > session > cabang pertama.
@@ -125,6 +126,7 @@ class QueueController extends Controller
                       ->whereIn('status', ['active', 'called', 'pending'])
                       ->with(['customer', 'service'])
                       ->orderByRaw("FIELD(status, 'called', 'active', 'pending')")
+                      ->orderByDesc('priority')
                       ->orderBy('id');
                 }])
                 ->get();
@@ -193,6 +195,12 @@ class QueueController extends Controller
         // Beritahu antrean yang kini tinggal ≤3 di depan (sekali per antrean)
         self::notifyNewlyNear($queue);
 
+        // Kursi baru kosong → antrean prioritas hasil penyelamatan langsung dipanggil
+        $autoCalled = app(\App\Services\QueueRescueService::class)->autoCallPriority($queue->barber_id);
+        if ($autoCalled) {
+            self::notifyNewlyNear($autoCalled);
+        }
+
         return back()->with('success', "✅ Antrean #{$queue->queue_number} telah selesai.");
     }
 
@@ -205,19 +213,30 @@ class QueueController extends Controller
             return back()->with('error', 'Hanya antrean aktif atau dipanggil yang dapat dilewati.');
         }
 
-        $queue->update(['status' => Queue::STATUS_SKIPPED]);
-
-        // Send push notification to customer (sync — no queue worker needed)
-        try {
-            \Illuminate\Support\Facades\Bus::dispatchSync(new SendQueuePushNotification($queue->id, 'skipped'));
-        } catch (\Throwable $e) {
-            // Silent — push failure must not block queue management
-        }
+        // Dilewati, tapi TIDAK hangus: simpan tenggat scan ulang + beri tahu customer
+        app(\App\Services\QueueRescueService::class)->markSkipped($queue);
 
         // Beritahu antrean yang kini tinggal ≤3 di depan (sekali per antrean)
         self::notifyNewlyNear($queue);
 
-        return back()->with('success', "⚠️ Antrean #{$queue->queue_number} telah dilewati.");
+        // Kursi kosong → antrean prioritas hasil penyelamatan langsung dipanggil
+        $autoCalled = app(\App\Services\QueueRescueService::class)->autoCallPriority($queue->barber_id);
+        if ($autoCalled) {
+            self::notifyNewlyNear($autoCalled);
+        }
+
+        $fresh = $queue->fresh();
+        if ($fresh->status === Queue::STATUS_EXPIRED) {
+            $info = ' Antrean langsung hangus karena sudah di luar jam operasional cabang (tidak ada waktu scan ulang).';
+        } elseif ($fresh->rescue_deadline) {
+            $info = ' Customer bisa scan QR lagi sebelum '
+                . $fresh->rescue_deadline->translatedFormat('H:i')
+                . ' untuk menyelamatkan antrean.';
+        } else {
+            $info = '';
+        }
+
+        return back()->with('success', "⚠️ Antrean #{$queue->queue_number} telah dilewati.{$info}");
     }
 
     /**

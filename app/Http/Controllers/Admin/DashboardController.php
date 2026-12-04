@@ -15,7 +15,8 @@ class DashboardController extends Controller
     {
         // Run auto-expire and auto-skip on page load (simple approach without cron)
         Queue::expirePending();
-        Queue::autoSkipCalled();
+        app(\App\Services\QueueRescueService::class)->autoSkipCalled();
+        app(\App\Services\QueueRescueService::class)->expireStale();
 
         $totalBranches  = Branch::where('is_active', true)->count();
         $totalBarbers   = Barber::count();

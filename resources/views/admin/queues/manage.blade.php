@@ -134,6 +134,9 @@
                     @forelse($pendingQs->take(5) as $q)
                     <div class="flex items-center gap-3 py-2.5 border-b border-gray-50 last:border-0">
                         <span class="inline-flex items-center px-2 py-0.5 bg-gray-100 text-gray-700 text-xs font-bold rounded-lg font-mono flex-shrink-0">{{ $q->queue_number }}</span>
+                        @if($q->priority > 0)
+                        <span class="inline-flex items-center px-1.5 py-0.5 bg-amber-100 text-amber-700 text-[10px] font-bold rounded flex-shrink-0">PRIORITAS</span>
+                        @endif
                         <div class="flex-1 min-w-0">
                             <p class="text-sm font-medium text-gray-800 truncate">{{ $q->customer_name }}</p>
                             <p class="text-xs text-gray-400 truncate">{{ $q->service->name }}</p>

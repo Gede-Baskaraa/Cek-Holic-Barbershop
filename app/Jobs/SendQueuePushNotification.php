@@ -17,8 +17,10 @@ class SendQueuePushNotification implements ShouldQueue
 
     public function __construct(
         private readonly int    $queueId,
-        private readonly string $event,  // 'created' | 'called' | 'active' | 'completed' | 'skipped' | 'near'
+        private readonly string $event,  // 'created'|'called'|'active'|'completed'|'skipped'|'near'|'rescued'|'bumped'|'hangus'
         private readonly ?int   $nearLevel = null,  // level antrean di depan (untuk event 'near')
+        private readonly ?int   $position  = null,  // posisi terbaru (untuk event 'bumped')
+        private readonly ?int   $estimate  = null,  // estimasi tunggu menit (untuk event 'bumped')
     ) {}
 
     public function handle(WebPushService $pushService): void
@@ -51,8 +53,30 @@ class SendQueuePushNotification implements ShouldQueue
                 "Terima kasih telah mengunjungi {$branchName}! Sampai jumpa lagi.",
             ],
             'skipped' => [
-                'Antrean Dilewati',
-                "Antrean {$queue->queue_number} Anda dilewati. Silakan hubungi petugas.",
+                'Antrean Dilewati — Segera Scan Ulang',
+                $queue->rescue_deadline
+                    ? "Antrean {$queue->queue_number} Anda dilewati. Scan QR di loket {$branchName} sebelum "
+                        . $queue->rescue_deadline->translatedFormat('H:i')
+                        . ' untuk menyelamatkan antrean Anda. Lewat dari itu antrean hangus.'
+                    : "Antrean {$queue->queue_number} Anda dilewati. Silakan hubungi petugas.",
+            ],
+            'rescued' => [
+                'Antrean Anda Diselamatkan!',
+                "Antrean {$queue->queue_number} aktif kembali. "
+                    . ($queue->status === 'called'
+                        ? "Segera ke kursi {$barberName}."
+                        : "Anda dipanggil tepat setelah pelanggan yang sedang dilayani selesai."),
+            ],
+            'bumped' => [
+                'Estimasi Antrean Diperbarui',
+                "Posisi antrean {$queue->queue_number} kini ke-".($this->position ?? '-')
+                    . ', estimasi tunggu ±'.($this->estimate ?? 0).' menit. '
+                    . 'Ada antrean yang diselamatkan dan diprioritaskan.',
+            ],
+            'hangus' => [
+                'Antrean Hangus',
+                "Batas waktu penyelamatan antrean {$queue->queue_number} sudah lewat. "
+                    . 'Silakan ambil antrean baru bila masih ingin dilayani.',
             ],
             'near' => [
                 'Sebentar Lagi Giliran Anda!',

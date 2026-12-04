@@ -56,6 +56,36 @@
     </div>
     @endif
 
+    {{-- Antrean yang dilewati — masih bisa diselamatkan dengan scan ulang --}}
+    @if($rescueQueues->isNotEmpty())
+    <section class="space-y-3">
+        @foreach($rescueQueues as $queue)
+        <div class="bg-amber-50 border-2 border-amber-200 rounded-2xl p-4">
+            <div class="flex items-start gap-3">
+                <div class="w-10 h-10 bg-amber-100 rounded-xl flex items-center justify-center flex-shrink-0">
+                    <svg class="w-5 h-5 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                </div>
+                <div class="min-w-0">
+                    <p class="text-amber-900 font-bold text-sm">
+                        Antrean {{ $queue->queue_number }} dilewati — selamatkan sebelum
+                        {{ $queue->rescue_deadline?->translatedFormat('H:i') }}
+                    </p>
+                    <p class="text-amber-700 text-xs mt-1">
+                        Datang dan scan QR di loket <strong>{{ $queue->branch->name }}</strong>.
+                        Antrean aktif kembali dan Anda dipanggil lebih dulu — langsung bila kursi kosong.
+                        Lewat dari batas waktu, antrean hangus.
+                    </p>
+                    <a href="{{ route('customer.queue.status', $queue) }}"
+                       class="inline-flex items-center gap-1 mt-2 text-xs font-semibold text-amber-800 underline underline-offset-2">
+                        Lihat detail &amp; sisa waktu
+                    </a>
+                </div>
+            </div>
+        </div>
+        @endforeach
+    </section>
+    @endif
+
     {{-- Active Queues --}}
     @if($activeQueues->isNotEmpty())
     <section>
