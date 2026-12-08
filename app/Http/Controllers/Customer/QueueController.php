@@ -45,7 +45,22 @@ class QueueController extends Controller
             ->orderBy('rescue_deadline')
             ->get();
 
-        $branches = Branch::where('is_active', true)->get();
+        $branches = Branch::where('is_active', true)
+            ->with(['barbers' => fn($q) => $q->where('is_available', true)])
+            ->get()
+            ->map(function (Branch $branch) {
+                $barberStats = $branch->barbers->map(fn(Barber $barber) => $barber->getQueueStats());
+
+                $branch->present_count          = $barberStats->sum('present_count');
+                $branch->not_present_count      = $barberStats->sum('not_present_count');
+                $branch->total_active_count     = $branch->present_count + $branch->not_present_count;
+                $branch->available_barber_count = $branch->barbers->count();
+                $branch->fastest_wait_minutes   = $barberStats->isNotEmpty()
+                    ? (int) $barberStats->min('estimated_wait_minutes')
+                    : null;
+
+                return $branch;
+            });
 
         return view('customer.dashboard', compact('activeQueues', 'rescueQueues', 'branches'));
     }
@@ -80,6 +95,8 @@ class QueueController extends Controller
             ->map(function ($barber) {
                 $stats = $barber->getQueueStats();
                 $barber->pending_count          = $stats['pending_count'];
+                $barber->present_count          = $stats['present_count'];
+                $barber->not_present_count      = $stats['not_present_count'];
                 $barber->current_serving        = $stats['current_serving'];
                 $barber->estimated_wait_minutes = $stats['estimated_wait_minutes'];
                 $barber->today_served_count     = $barber->getTodayServedCount();

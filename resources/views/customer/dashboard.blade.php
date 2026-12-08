@@ -197,6 +197,31 @@
                     @endif
                 </div>
 
+                @if($branch->isOpen())
+                <div class="bg-gray-50 border border-gray-100 rounded-xl px-3.5 py-2.5 mb-4">
+                    <div class="flex items-center justify-between gap-2 text-xs">
+                        <span class="text-gray-500 font-medium">Antrean saat ini</span>
+                        <div class="flex items-center gap-2">
+                            <span class="font-bold px-2 py-0.5 rounded-full
+                                {{ $branch->total_active_count === 0
+                                    ? 'bg-gray-200/70 text-gray-600'
+                                    : ($branch->total_active_count <= 3 ? 'bg-amber-100 text-amber-700' : 'bg-red-50 text-red-600') }}">
+                                {{ $branch->total_active_count === 0 ? 'Kosong' : $branch->total_active_count . ' antrean' }}
+                            </span>
+                            @if($branch->available_barber_count > 0)
+                            <span class="text-gray-500 font-medium">
+                                {{ $branch->fastest_wait_minutes > 0 ? '~' . $branch->fastest_wait_minutes . ' mnt' : 'Langsung dilayani' }}
+                            </span>
+                            @endif
+                        </div>
+                    </div>
+                    @include('components.queue-presence-pills', [
+                        'present'    => $branch->present_count,
+                        'notPresent' => $branch->not_present_count,
+                    ])
+                </div>
+                @endif
+
                 @php $existingQueue = auth()->user()->activeQueue($branch->id); @endphp
 
                 @if($existingQueue)

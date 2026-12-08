@@ -127,6 +127,13 @@
                                         </span>
                                     @endif
                                 </div>
+
+                                @if($fastestBarber)
+                                    @include('components.queue-presence-pills', [
+                                        'present'    => $fastestBarber->present_count,
+                                        'notPresent' => $fastestBarber->not_present_count,
+                                    ])
+                                @endif
                             </div>
                         </div>
                     </div>
@@ -164,6 +171,16 @@
                                         <span class="font-mono font-bold text-gray-700">{{ $barber->current_serving }}</span>
                                         <span class="text-gray-400">dilayani</span>
                                     </span>
+                                    @elseif($barber->present_count > 0)
+                                    <span class="inline-flex items-center gap-1 text-xs text-gray-500">
+                                        <svg class="w-3 h-3 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
+                                        Menunggu dipanggil
+                                    </span>
+                                    @elseif($barber->not_present_count > 0)
+                                    <span class="inline-flex items-center gap-1 text-xs text-gray-400">
+                                        <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5.121 17.804A13.937 13.937 0 0112 16c2.5 0 4.847.655 6.879 1.804M15 10a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                                        Kursi kosong
+                                    </span>
                                     @else
                                     <span class="inline-flex items-center gap-1 text-xs text-gray-400">
                                         <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5.121 17.804A13.937 13.937 0 0112 16c2.5 0 4.847.655 6.879 1.804M15 10a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
@@ -184,6 +201,11 @@
                                     </span>
                                     @endif
                                 </div>
+
+                                @include('components.queue-presence-pills', [
+                                    'present'    => $barber->present_count,
+                                    'notPresent' => $barber->not_present_count,
+                                ])
                             </div>
                         </div>
                     </div>

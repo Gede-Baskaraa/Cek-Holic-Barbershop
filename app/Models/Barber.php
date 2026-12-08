@@ -65,8 +65,10 @@ class Barber extends Model
     /**
      * Get rich queue stats for the take-queue barber selection page.
      * Returns:
-     *   pending_count        — total queues still waiting
-     *   current_serving      — queue_number of the called queue (or null)
+     *   pending_count          — total queues still waiting (present + not present)
+     *   present_count          — queues already checked in at the branch (called/active)
+     *   not_present_count      — online queues awaiting check-in (pending)
+     *   current_serving        — queue_number of the called queue (or null)
      *   estimated_wait_minutes — sum of remaining durations for each ahead queue
      */
     public function getQueueStats(): array
@@ -79,8 +81,10 @@ class Barber extends Model
             ->orderBy('id')
             ->get();
 
-        $currentServing = $queues->firstWhere('status', 'called')?->queue_number;
-        $pendingCount   = $queues->count();
+        $currentServing  = $queues->firstWhere('status', 'called')?->queue_number;
+        $presentCount    = $queues->whereIn('status', ['called', 'active'])->count();
+        $notPresentCount = $queues->where('status', 'pending')->count();
+        $pendingCount    = $queues->count();
 
         // Estimate total wait: remaining time for active/called + full time for pending
         $waitMinutes = 0;
@@ -97,6 +101,8 @@ class Barber extends Model
 
         return [
             'pending_count'          => $pendingCount,
+            'present_count'          => $presentCount,
+            'not_present_count'      => $notPresentCount,
             'current_serving'        => $currentServing,
             'estimated_wait_minutes' => (int) round($waitMinutes),
         ];
