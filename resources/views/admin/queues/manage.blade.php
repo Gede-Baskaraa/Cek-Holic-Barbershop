@@ -119,6 +119,14 @@
                                     Lewati
                                 </button>
                             </form>
+                            <form method="POST" action="{{ route('admin.queues.cancel', $activeQ) }}"
+                                  onsubmit="return confirm('Batalkan antrean {{ $activeQ->queue_number }}? Antrean akan langsung hangus.')">
+                                @csrf
+                                <button type="submit" class="w-full bg-red-50 text-red-600 text-xs font-semibold px-3 py-1.5 rounded-lg hover:bg-red-100 border border-red-200 transition-colors flex items-center justify-center gap-1">
+                                    <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"/></svg>
+                                    Batalkan
+                                </button>
+                            </form>
                         </div>
                     </div>
                     @else
@@ -144,7 +152,7 @@
                             <p class="text-xs text-gray-500 italic truncate" title="{{ $q->notes }}">📝 {{ $q->notes }}</p>
                             @endif
                         </div>
-                        <div class="flex-shrink-0">
+                        <div class="flex-shrink-0 flex items-center gap-1.5">
                             @if($q->status === 'active' && !$activeQ)
                             <form method="POST" action="{{ route('admin.queues.call', $q) }}">@csrf
                                 <button type="submit" class="bg-gradient-to-r from-gray-900 to-slate-800 text-white text-xs font-semibold px-3 py-1.5 rounded-lg hover:opacity-90 flex items-center gap-1">
@@ -157,6 +165,14 @@
                             @else
                             <span class="text-xs font-semibold bg-gray-50 border border-gray-200 text-gray-600 px-2 py-1 rounded-lg">Menunggu</span>
                             @endif
+                            <form method="POST" action="{{ route('admin.queues.cancel', $q) }}"
+                                  onsubmit="return confirm('Batalkan antrean {{ $q->queue_number }}? Antrean akan langsung hangus.')">
+                                @csrf
+                                <button type="submit" title="Batalkan / Hanguskan Antrean"
+                                        class="bg-red-50 text-red-600 border border-red-200 hover:bg-red-100 text-xs font-semibold px-2 py-1.5 rounded-lg transition-colors">
+                                    Batal
+                                </button>
+                            </form>
                         </div>
                     </div>
                     @empty
@@ -225,6 +241,53 @@
                 </button>
             </form>
         </div>
+
+        {{-- Dilewati — Bisa Diselamatkan (untuk customer tanpa HP / validasi langsung kasir) --}}
+        @if($skippedRescueQueues->isNotEmpty())
+        <div class="bg-amber-50/70 rounded-2xl border border-amber-200 shadow-sm p-5">
+            <h3 class="font-bold text-amber-900 mb-3 flex items-center justify-between">
+                <span class="flex items-center gap-1.5 text-sm">
+                    <svg class="w-4 h-4 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                    Dilewati (Bisa Diselamatkan)
+                </span>
+                <span class="text-xs bg-amber-200/80 text-amber-900 font-semibold px-2 py-0.5 rounded-full">
+                    {{ $skippedRescueQueues->count() }}
+                </span>
+            </h3>
+            <div class="space-y-2.5">
+                @foreach($skippedRescueQueues as $sq)
+                <div class="bg-white rounded-xl border border-amber-200/80 p-3 flex items-center justify-between gap-2">
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-2">
+                            <span class="font-mono font-bold text-xs text-gray-900">{{ $sq->queue_number }}</span>
+                            <span class="text-xs font-semibold text-gray-800 truncate">{{ $sq->customer_name }}</span>
+                        </div>
+                        <p class="text-[11px] text-amber-700 mt-0.5">
+                            {{ $sq->barber?->name ?? '—' }} · batas {{ $sq->rescue_deadline?->translatedFormat('H:i') }}
+                        </p>
+                    </div>
+                    <div class="flex items-center gap-1.5 flex-shrink-0">
+                        <form method="POST" action="{{ route('admin.checkin.validate', $sq) }}">
+                            @csrf
+                            <button type="submit"
+                                    class="bg-gray-900 text-white text-xs font-semibold px-2.5 py-1.5 rounded-lg hover:bg-gray-800 transition-colors">
+                                Hadir Lagi
+                            </button>
+                        </form>
+                        <form method="POST" action="{{ route('admin.queues.cancel', $sq) }}"
+                              onsubmit="return confirm('Batalkan antrean {{ $sq->queue_number }}? Antrean akan langsung hangus.')">
+                            @csrf
+                            <button type="submit"
+                                    class="bg-red-50 text-red-600 border border-red-200 hover:bg-red-100 text-xs font-semibold px-2 py-1.5 rounded-lg transition-colors">
+                                Batal
+                            </button>
+                        </form>
+                    </div>
+                </div>
+                @endforeach
+            </div>
+        </div>
+        @endif
 
         {{-- Tervalidasi Hari Ini --}}
         <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">

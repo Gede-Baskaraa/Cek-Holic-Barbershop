@@ -17,7 +17,7 @@ class SendQueuePushNotification implements ShouldQueue
 
     public function __construct(
         private readonly int    $queueId,
-        private readonly string $event,  // 'created'|'called'|'active'|'completed'|'skipped'|'near'|'rescued'|'bumped'|'hangus'
+        private readonly string $event,  // 'created'|'called'|'active'|'completed'|'skipped'|'near'|'rescued'|'bumped'|'hangus'|'cancelled'
         private readonly ?int   $nearLevel = null,  // level antrean di depan (untuk event 'near')
         private readonly ?int   $position  = null,  // posisi terbaru (untuk event 'bumped')
         private readonly ?int   $estimate  = null,  // estimasi tunggu menit (untuk event 'bumped')
@@ -77,6 +77,10 @@ class SendQueuePushNotification implements ShouldQueue
                 'Antrean Hangus',
                 "Batas waktu penyelamatan antrean {$queue->queue_number} sudah lewat. "
                     . 'Silakan ambil antrean baru bila masih ingin dilayani.',
+            ],
+            'cancelled' => [
+                'Antrean Dibatalkan',
+                "Antrean {$queue->queue_number} di {$branchName} telah dibatalkan oleh petugas.",
             ],
             'near' => [
                 'Sebentar Lagi Giliran Anda!',

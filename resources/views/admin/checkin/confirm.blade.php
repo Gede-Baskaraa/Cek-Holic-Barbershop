@@ -107,6 +107,25 @@
                     <p class="text-gray-900 font-semibold">Sudah divalidasi pada {{ $queue->checked_in_at?->format('H:i') }}</p>
                     <p class="text-gray-500 text-sm mt-1">Customer menunggu dipanggil barber.</p>
                 </div>
+                @elseif($queue->isSkipped() && $queue->canRescue())
+                <div class="bg-amber-50 border border-amber-200 rounded-2xl p-4 mb-4 text-center">
+                    <p class="text-sm font-semibold text-amber-900">
+                        Antrean dilewati — masih bisa diselamatkan sebelum {{ $queue->rescue_deadline?->translatedFormat('H:i') }}
+                    </p>
+                    <p class="text-xs text-amber-700 mt-1">
+                        Validasi kehadiran jika customer sudah kembali ke barbershop (tanpa perlu scan QR).
+                    </p>
+                </div>
+                <form method="POST" action="{{ route('admin.checkin.validate', $queue) }}">
+                    @csrf
+                    <button type="submit"
+                            class="w-full bg-gray-900 text-white font-bold py-4 rounded-2xl hover:bg-gray-800 transition-colors text-base flex items-center justify-center gap-2">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                        </svg>
+                        Selamatkan &amp; Validasi Kehadiran
+                    </button>
+                </form>
                 @elseif($queue->isCompleted())
                 <div class="text-center bg-gray-50 border border-gray-200 rounded-2xl p-5">
                     <div class="w-12 h-12 bg-gray-100 rounded-2xl flex items-center justify-center mx-auto mb-3">

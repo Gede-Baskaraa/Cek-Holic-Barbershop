@@ -71,7 +71,7 @@
                         {{ $queue->rescue_deadline?->translatedFormat('H:i') }}
                     </p>
                     <p class="text-amber-700 text-xs mt-1">
-                        Datang dan scan QR di loket <strong>{{ $queue->branch->name }}</strong>.
+                        Datang ke loket <strong>{{ $queue->branch->name }}</strong> lalu scan QR (atau minta validasi kasir).
                         Antrean aktif kembali dan Anda dipanggil lebih dulu — langsung bila kursi kosong.
                         Lewat dari batas waktu, antrean hangus.
                     </p>

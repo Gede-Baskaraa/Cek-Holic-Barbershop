@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Jobs\SendQueuePushNotification;
 use App\Models\Branch;
 use App\Models\Queue;
+use App\Services\QueueRescueService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -42,6 +43,8 @@ class CheckinController extends Controller
 
     public function confirm(string $token): View
     {
+        app(QueueRescueService::class)->expireStale();
+
         $queue = Queue::with(['customer', 'barber', 'service', 'branch'])
             ->where('validation_token', $token)
             ->firstOrFail();
@@ -51,13 +54,42 @@ class CheckinController extends Controller
 
     public function validate_checkin(Queue $queue): RedirectResponse
     {
+        $rescue = app(QueueRescueService::class);
+        $rescue->expireStale();
+        $queue->refresh();
+
+        if ($queue->isSkipped()) {
+            if (! $queue->canRescue()) {
+                $queue->update([
+                    'status'          => Queue::STATUS_EXPIRED,
+                    'expired_at'      => now(),
+                    'rescue_deadline' => null,
+                    'priority'        => 0,
+                ]);
+
+                return redirect()->route('admin.checkin.confirm', $queue->validation_token)
+                    ->with('warning', 'Masa penyelamatan antrean ini sudah habis — antrean hangus.');
+            }
+
+            [$rescued, $immediate] = $rescue->rescue($queue);
+
+            if ($immediate) {
+                QueueController::notifyNewlyNear($rescued);
+            }
+
+            $msg = $immediate
+                ? "Antrean #{$rescued->queue_number} ({$rescued->customer_name}) berhasil diselamatkan dan langsung dipanggil!"
+                : "Antrean #{$rescued->queue_number} ({$rescued->customer_name}) berhasil diselamatkan dengan prioritas panggilan!";
+
+            return redirect()->route('admin.queues.manage')->with('success', $msg);
+        }
+
         if (! $queue->isPending()) {
             $message = match ($queue->status) {
                 'active'    => 'Antrean ini sudah divalidasi sebelumnya.',
                 'called'    => 'Antrean ini sudah dipanggil oleh barber.',
                 'completed' => 'Antrean ini sudah selesai.',
                 'expired'   => 'Antrean ini sudah kedaluwarsa.',
-                'skipped'   => 'Antrean ini sudah dilewati.',
                 default     => 'Status antrean tidak valid untuk validasi.',
             };
 

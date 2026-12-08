@@ -132,6 +132,19 @@ class QueueController extends Controller
                 ->get();
         }
 
+        // Antrean dilewati di cabang terpilih yang masih dalam masa penyelamatan
+        $skippedRescueQueues = collect();
+        if ($selectedBranch) {
+            $skippedRescueQueues = Queue::where('branch_id', $selectedBranch->id)
+                ->where('status', Queue::STATUS_SKIPPED)
+                ->whereDate('created_at', today())
+                ->whereNotNull('rescue_deadline')
+                ->where('rescue_deadline', '>', now())
+                ->with(['customer', 'barber', 'service'])
+                ->orderBy('rescue_deadline')
+                ->get();
+        }
+
         // Recent check-ins today (for merged check-in panel)
         $recent = Queue::with(['customer', 'branch'])
             ->whereDate('queues.created_at', today())
@@ -140,7 +153,7 @@ class QueueController extends Controller
             ->take(8)
             ->get();
 
-        return view('admin.queues.manage', compact('branches', 'openBranches', 'selectedBranch', 'selectedIsClosed', 'barbers', 'recent'));
+        return view('admin.queues.manage', compact('branches', 'openBranches', 'selectedBranch', 'selectedIsClosed', 'barbers', 'skippedRescueQueues', 'recent'));
     }
 
     /**
@@ -192,14 +205,7 @@ class QueueController extends Controller
             // Silent — push failure must not block queue management
         }
 
-        // Beritahu antrean yang kini tinggal ≤3 di depan (sekali per antrean)
-        self::notifyNewlyNear($queue);
-
-        // Kursi baru kosong → antrean prioritas hasil penyelamatan langsung dipanggil
-        $autoCalled = app(\App\Services\QueueRescueService::class)->autoCallPriority($queue->barber_id);
-        if ($autoCalled) {
-            self::notifyNewlyNear($autoCalled);
-        }
+        $this->advanceBarberQueueAfterRemoval($queue);
 
         return back()->with('success', "✅ Antrean #{$queue->queue_number} telah selesai.");
     }
@@ -216,20 +222,13 @@ class QueueController extends Controller
         // Dilewati, tapi TIDAK hangus: simpan tenggat scan ulang + beri tahu customer
         app(\App\Services\QueueRescueService::class)->markSkipped($queue);
 
-        // Beritahu antrean yang kini tinggal ≤3 di depan (sekali per antrean)
-        self::notifyNewlyNear($queue);
-
-        // Kursi kosong → antrean prioritas hasil penyelamatan langsung dipanggil
-        $autoCalled = app(\App\Services\QueueRescueService::class)->autoCallPriority($queue->barber_id);
-        if ($autoCalled) {
-            self::notifyNewlyNear($autoCalled);
-        }
+        $this->advanceBarberQueueAfterRemoval($queue);
 
         $fresh = $queue->fresh();
         if ($fresh->status === Queue::STATUS_EXPIRED) {
             $info = ' Antrean langsung hangus karena sudah di luar jam operasional cabang (tidak ada waktu scan ulang).';
         } elseif ($fresh->rescue_deadline) {
-            $info = ' Customer bisa scan QR lagi sebelum '
+            $info = ' Customer bisa scan QR lagi atau minta validasi admin sebelum '
                 . $fresh->rescue_deadline->translatedFormat('H:i')
                 . ' untuk menyelamatkan antrean.';
         } else {
@@ -240,11 +239,59 @@ class QueueController extends Controller
     }
 
     /**
+     * Cancel the queue permanently — immediately marks as expired/hangus.
+     */
+    public function cancel(Queue $queue): RedirectResponse
+    {
+        if (!in_array($queue->status, [
+            Queue::STATUS_PENDING,
+            Queue::STATUS_ACTIVE,
+            Queue::STATUS_CALLED,
+            Queue::STATUS_SKIPPED,
+        ], true)) {
+            return back()->with('error', 'Antrean yang sudah selesai atau hangus tidak dapat dibatalkan.');
+        }
+
+        $queue->update([
+            'status'          => Queue::STATUS_EXPIRED,
+            'expired_at'      => now(),
+            'rescue_deadline' => null,
+            'priority'        => 0,
+        ]);
+
+        try {
+            \Illuminate\Support\Facades\Bus::dispatchSync(new SendQueuePushNotification($queue->id, 'cancelled'));
+        } catch (\Throwable $e) {
+            // Silent — notification failure must not block cancellation
+        }
+
+        $this->advanceBarberQueueAfterRemoval($queue);
+
+        return back()->with('success', "❌ Antrean #{$queue->queue_number} ({$queue->customer_name}) telah dibatalkan dan hangus.");
+    }
+
+    /**
+     * Setelah antrean selesai / dilewati / dibatalkan, beritahu antrean terdekat
+     * dan otomatis panggil antrean prioritas hasil penyelamatan jika kursi kosong.
+     */
+    private function advanceBarberQueueAfterRemoval(Queue $queue): void
+    {
+        self::notifyNewlyNear($queue);
+
+        if ($queue->barber_id) {
+            $autoCalled = app(\App\Services\QueueRescueService::class)->autoCallPriority($queue->barber_id);
+            if ($autoCalled) {
+                self::notifyNewlyNear($autoCalled);
+            }
+        }
+    }
+
+    /**
      * Kirim push "segera giliran" bertingkat (3 → 2 → 1 di depan) ke antrean
      * yang turun level akibat perubahan $changed. Tiap level dikirim sekali
      * (notified_near_level); kegagalan push tidak menggagalkan aksi loket.
      */
-    private static function notifyNewlyNear(Queue $changed): void
+    public static function notifyNewlyNear(Queue $changed): void
     {
         try {
             foreach (Queue::newlyNear($changed) as [$candidate, $level]) {
