@@ -99,7 +99,7 @@
         ['label'=>'Dibatalkan',       'value'=>$cancelled,     'sub'=>'dibatalkan loket',   'color'=>'bg-rose-600',
             'icon'=>'M6 18L18 6M6 6l12 12',
             'link' => route('admin.queues.index', array_filter(['date_from'=>$from->toDateString(), 'date_to'=>$to->toDateString(), 'branch_id'=>$branchId, 'status'=>'cancelled']))],
-        ['label'=>'Kedaluwarsa',      'value'=>$expired,       'sub'=>'tidak check-in',     'color'=>'bg-gray-400', 'icon'=>'M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z'],
+        ['label'=>'Kedaluwarsa',      'value'=>$expired,       'sub'=>'tidak check-in / hangus', 'color'=>'bg-gray-400', 'icon'=>'M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z'],
         ['label'=>'Tk. Kehadiran',    'value'=>$attendRate.'%','sub'=>'check-in / daftar',  'color'=>'bg-gray-600', 'icon'=>'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2m-6 9l2 2 4-4'],
         ['label'=>'Tk. Selesai',      'value'=>$completeRate.'%','sub'=>'selesai / hadir',  'color'=>'bg-gray-800', 'icon'=>'M13 10V3L4 14h7v7l9-11h-7z'],
     ];

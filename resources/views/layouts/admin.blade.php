@@ -319,7 +319,7 @@ document.addEventListener('keydown', e => {
     });
 
     async function pollContent() {
-        if (isPaused || document.hidden) return;
+        if (isPaused || document.hidden || document.querySelector('[data-dd-menu]:not(.hidden)')) return;
 
         try {
             const url = new URL(window.location.href);

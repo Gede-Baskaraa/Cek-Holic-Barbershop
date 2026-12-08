@@ -250,13 +250,30 @@
                     px-4 pt-3 pb-5 md:p-0
                     -mx-4 md:mx-0 mt-4">
 
+            @php
+                $initName = $fastestBarber?->name ?? 'Otomatis';
+                $initTarget = $fastestBarber ? "Otomatis ({$initName})" : 'Otomatis';
+                $initStatus = 'Sedang kosong';
+                if ($fastestBarber?->current_serving) $initStatus = 'Sedang melayani';
+                elseif (($fastestBarber?->present_count ?? 0) > 0) $initStatus = 'Menunggu dipanggil';
+                elseif (($fastestBarber?->not_present_count ?? 0) > 0) $initStatus = 'Kursi kosong';
+                $initWaitMin = (int) round($fastestBarber?->estimated_wait_minutes ?? 0);
+                $initWaitLabel = $initWaitMin > 0 ? "~{$initWaitMin} menit tunggu" : 'Langsung dilayani';
+            @endphp
             <div id="barber-queue-summary"
                  class="mb-3 rounded-xl bg-gray-50 border border-gray-200 px-4 py-3 text-xs text-gray-700 flex flex-wrap items-center justify-between gap-2">
                 <div class="flex items-center gap-2 min-w-0">
                     <span class="w-2 h-2 rounded-full bg-gray-900 flex-shrink-0"></span>
-                    <span id="summary-text" class="font-medium text-gray-700"></span>
+                    <span id="summary-text" class="font-medium text-gray-700">{{ $initTarget }}: {{ $initStatus }} · {{ $initWaitLabel }}</span>
                 </div>
-                <div id="summary-pills" class="flex flex-wrap items-center gap-1.5"></div>
+                <div id="summary-pills" class="flex flex-wrap items-center gap-1.5">
+                    @if($fastestBarber)
+                        @include('components.queue-presence-pills', [
+                            'present'    => $fastestBarber->present_count,
+                            'notPresent' => $fastestBarber->not_present_count,
+                        ])
+                    @endif
+                </div>
             </div>
 
             <button type="submit" id="submit-btn"
@@ -288,11 +305,6 @@
 @push('scripts')
 <script>
 (function() {
-    const summaryBox = document.getElementById('barber-queue-summary');
-    const summaryText = document.getElementById('summary-text');
-    const summaryPills = document.getElementById('summary-pills');
-    const radios = document.querySelectorAll('input[data-barber-radio]');
-
     function makePill(text, wrapClass, dotClass) {
         const span = document.createElement('span');
         span.className = 'inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full border ' + wrapClass;
@@ -304,8 +316,11 @@
     }
 
     function updateSummary() {
+        const summaryBox = document.getElementById('barber-queue-summary');
+        const summaryText = document.getElementById('summary-text');
+        const summaryPills = document.getElementById('summary-pills');
         const checked = document.querySelector('input[data-barber-radio]:checked');
-        if (!checked || !summaryBox) return;
+        if (!checked || !summaryBox || !summaryText || !summaryPills) return;
 
         const isAuto = checked.dataset.auto === '1';
         const name = checked.dataset.name || 'Barber';
@@ -332,12 +347,19 @@
         }
     }
 
-    radios.forEach(r => r.addEventListener('change', updateSummary));
+    document.addEventListener('change', function(e) {
+        if (e.target && e.target.matches('input[data-barber-radio]')) {
+            updateSummary();
+        }
+    });
+    document.addEventListener('live-content-updated', updateSummary);
     updateSummary();
 })();
 
-document.getElementById('take-queue-form').addEventListener('submit', function() {
+document.addEventListener('submit', function(e) {
+    if (!e.target || e.target.id !== 'take-queue-form') return;
     const btn = document.getElementById('submit-btn');
+    if (!btn) return;
     btn.disabled = true;
     btn.innerHTML = `
         <svg class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">

@@ -33,6 +33,16 @@ class AuthenticatedSessionController extends Controller
 
         $user = Auth::user();
 
+        $intended = $request->session()->get('url.intended');
+        if ($intended) {
+            $path = parse_url($intended, PHP_URL_PATH) ?: '';
+            $roleMismatch = ($user->role !== 'admin' && str_starts_with($path, '/admin'))
+                || ($user->role === 'admin' && str_starts_with($path, '/customer'));
+            if ($roleMismatch) {
+                $request->session()->forget('url.intended');
+            }
+        }
+
         return match ($user->role) {
             'admin'  => redirect()->intended(route('admin.dashboard')),
             default  => redirect()->intended(route('customer.dashboard')),

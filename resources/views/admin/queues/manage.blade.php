@@ -336,9 +336,17 @@ async function fetchQrUrl(branchId) {
     }
 }
 
-function generateQR(url) {
-    document.getElementById('qr-canvas').innerHTML = '';
-    new QRCode(document.getElementById('qr-canvas'), {
+function generateQR(url, attempts = 0) {
+    const canvas = document.getElementById('qr-canvas');
+    if (!canvas) return;
+    if (typeof QRCode === 'undefined') {
+        if (attempts < 30) {
+            setTimeout(() => generateQR(url, attempts + 1), 100);
+        }
+        return;
+    }
+    canvas.innerHTML = '';
+    new QRCode(canvas, {
         text: url, width: 176, height: 176,
         colorDark: '#111827', colorLight: '#ffffff',
         correctLevel: QRCode.CorrectLevel.M,
@@ -351,7 +359,11 @@ async function refreshQrForCurrentBranch() {
     generateQR(url);
     resetQrCountdown();
 }
-document.addEventListener('DOMContentLoaded', () => refreshQrForCurrentBranch());
+if (document.readyState === 'complete') {
+    refreshQrForCurrentBranch();
+} else {
+    window.addEventListener('load', () => refreshQrForCurrentBranch());
+}
 // QR berputar tiap 60 detik — samakan dengan slot token server.
 setInterval(() => { refreshQrForCurrentBranch(); }, 60000);
 // Countdown penanda QR berikutnya (selaras slot 60 detik server).

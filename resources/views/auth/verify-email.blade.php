@@ -26,9 +26,10 @@
 
     @include('components.otp-resend', ['resendRoute' => route('verification.send')])
 
-    <p class="text-center text-gray-400 text-sm mt-6">
-        <a href="{{ route('logout') }}" onclick="event.preventDefault();document.getElementById('logout-form').submit();"
-           class="hover:text-white transition-colors">Keluar / ganti akun</a>
-    </p>
-    <form id="logout-form" method="POST" action="{{ route('logout') }}" class="hidden">@csrf</form>
+    <form method="POST" action="{{ route('logout') }}" class="text-center mt-6">
+        @csrf
+        <button type="submit" class="text-gray-400 text-sm hover:text-white transition-colors">
+            Keluar / ganti akun
+        </button>
+    </form>
 @endsection

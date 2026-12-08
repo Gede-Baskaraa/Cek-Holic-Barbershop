@@ -460,7 +460,7 @@ if ('serviceWorker' in navigator) {
     });
 
     async function pollContent() {
-        if (isPaused || document.hidden) return;
+        if (isPaused || document.hidden || document.querySelector('[data-dd-menu]:not(.hidden)')) return;
 
         try {
             const url = new URL(window.location.href);
@@ -479,9 +479,25 @@ if ('serviceWorker' in navigator) {
 
             const current = document.getElementById('live-content');
             if (current.innerHTML.trim() !== newContent.innerHTML.trim()) {
+                const selectedService = current.querySelector('input[name="service_id"]:checked')?.value;
+                const selectedBarber  = current.querySelector('input[name="barber_id"]:checked')?.value;
+                const notesValue      = current.querySelector('#notes')?.value;
+
                 const scrollY = window.scrollY;
                 current.innerHTML = newContent.innerHTML;
                 window.scrollTo(0, scrollY);
+
+                if (selectedService) {
+                    const el = current.querySelector('input[name="service_id"][value="' + selectedService + '"]');
+                    if (el) el.checked = true;
+                }
+                if (selectedBarber !== undefined) {
+                    const el = current.querySelector('input[name="barber_id"][value="' + selectedBarber + '"]');
+                    if (el) el.checked = true;
+                }
+                if (notesValue !== undefined && current.querySelector('#notes')) {
+                    current.querySelector('#notes').value = notesValue;
+                }
 
                 // Re-run inline scripts
                 current.querySelectorAll('script').forEach(oldScript => {
@@ -490,6 +506,8 @@ if ('serviceWorker' in navigator) {
                     else newScript.textContent = oldScript.textContent;
                     oldScript.replaceWith(newScript);
                 });
+
+                document.dispatchEvent(new CustomEvent('live-content-updated'));
             }
         } catch (e) { /* silent */ }
     }
