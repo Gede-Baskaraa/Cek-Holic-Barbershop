@@ -90,6 +90,7 @@ class CheckinController extends Controller
                 'called'    => 'Antrean ini sudah dipanggil oleh barber.',
                 'completed' => 'Antrean ini sudah selesai.',
                 'expired'   => 'Antrean ini sudah kedaluwarsa.',
+                'cancelled' => 'Antrean ini sudah dibatalkan.',
                 default     => 'Status antrean tidak valid untuk validasi.',
             };
 

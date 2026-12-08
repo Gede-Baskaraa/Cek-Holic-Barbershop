@@ -77,7 +77,7 @@ class Barber extends Model
             ->whereIn('status', ['active', 'called', 'pending'])
             ->whereDate('created_at', today())
             ->with('service')
-            ->orderByRaw("FIELD(status, 'called', 'active', 'pending')")
+            ->orderByRaw("CASE status WHEN 'called' THEN 0 WHEN 'active' THEN 1 ELSE 2 END")
             ->orderBy('id')
             ->get();
 

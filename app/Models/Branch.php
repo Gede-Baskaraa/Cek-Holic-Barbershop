@@ -72,11 +72,16 @@ class Branch extends Model
     {
         $prefix = 'Q' . ($this->queue_prefix ?? $this->id - 1);
 
+        $offset = strlen($prefix) + 1;
+        $orderExpr = \Illuminate\Support\Facades\DB::getDriverName() === 'sqlite'
+            ? "CAST(SUBSTR(queue_number, {$offset}) AS INTEGER) DESC"
+            : "CAST(SUBSTRING(queue_number, {$offset}) AS UNSIGNED) DESC";
+
         // Per-branch, per-day sequential counter — lock row to prevent race conditions
         $lastQueue = $this->queues()
             ->whereDate('created_at', today())
             ->where('queue_number', 'LIKE', $prefix . '%')
-            ->orderByRaw('CAST(SUBSTRING(queue_number, ' . (strlen($prefix) + 1) . ') AS UNSIGNED) DESC')
+            ->orderByRaw($orderExpr)
             ->lockForUpdate()
             ->first();
 

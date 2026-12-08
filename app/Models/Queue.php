@@ -16,6 +16,7 @@ class Queue extends Model
     const STATUS_COMPLETED = 'completed';
     const STATUS_SKIPPED   = 'skipped';
     const STATUS_EXPIRED   = 'expired';
+    const STATUS_CANCELLED = 'cancelled';
 
     protected $fillable = [
         'queue_number',
@@ -33,6 +34,7 @@ class Queue extends Model
         'called_at',
         'completed_at',
         'expired_at',
+        'cancelled_at',
         'skipped_at',
         'rescue_deadline',
         'rescued_at',
@@ -47,6 +49,7 @@ class Queue extends Model
         'called_at'       => 'datetime',
         'completed_at'    => 'datetime',
         'expired_at'      => 'datetime',
+        'cancelled_at'    => 'datetime',
         'skipped_at'      => 'datetime',
         'rescue_deadline' => 'datetime',
         'rescued_at'      => 'datetime',
@@ -94,6 +97,7 @@ class Queue extends Model
     public function isCompleted(): bool { return $this->status === self::STATUS_COMPLETED; }
     public function isSkipped(): bool   { return $this->status === self::STATUS_SKIPPED; }
     public function isExpired(): bool   { return $this->status === self::STATUS_EXPIRED; }
+    public function isCancelled(): bool { return $this->status === self::STATUS_CANCELLED; }
 
     public function isActive_or_Pending(): bool
     {
@@ -124,6 +128,7 @@ class Queue extends Model
             'completed' => 'Selesai',
             'skipped'   => 'Dilewati',
             'expired'   => 'Kedaluwarsa',
+            'cancelled' => 'Dibatalkan',
             default     => ucfirst($this->status),
         };
     }

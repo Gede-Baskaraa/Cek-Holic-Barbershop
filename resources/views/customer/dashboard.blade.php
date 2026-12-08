@@ -312,6 +312,7 @@
         called:    { title: 'Dipanggil!',           body: 'Giliran Anda telah tiba! Segera ke barber Anda.' },
         completed: { title: 'Selesai!',              body: 'Layanan selesai. Terima kasih!' },
         skipped:   { title: 'Antrean Dilewati',      body: 'Antrean Anda dilewati. Hubungi petugas.' },
+        cancelled: { title: 'Antrean Dibatalkan',    body: 'Antrean Anda dibatalkan oleh petugas.' },
         active:    { title: 'Check-in Berhasil',     body: 'Antrean Anda aktif. Tunggu dipanggil.' },
     };
 

@@ -63,6 +63,7 @@
                         'completed' => ['icon' => 'M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z', 'label' => 'Layanan Selesai — Terima Kasih!', 'animate' => false],
                         'skipped'   => ['icon' => 'M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z', 'label' => $queue->canRescue() ? 'Antrean Dilewati — Bisa Diselamatkan' : 'Antrean Dilewati', 'animate' => false],
                         'expired'   => ['icon' => 'M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z', 'label' => $queue->rescue_deadline ? 'Antrean Hangus' : 'Antrean Kedaluwarsa', 'animate' => false],
+                        'cancelled' => ['icon' => 'M6 18L18 6M6 6l12 12', 'label' => 'Antrean Dibatalkan', 'animate' => false],
                     ];
                     $cfg = $statusConfig[$queue->status] ?? ['icon' => '', 'label' => $queue->status_label, 'animate' => false];
                 @endphp
@@ -370,6 +371,7 @@ const statusMessages = {
     'active':    { title: 'Check-in Berhasil',     body: 'Antrean Anda sekarang aktif. Tunggu dipanggil.' },
     'completed': { title: 'Selesai!',              body: 'Layanan selesai. Terima kasih telah berkunjung!' },
     'skipped':   { title: 'Antrean Dilewati',      body: 'Antrean Anda dilewati. Hubungi petugas jika ada kesalahan.' },
+    'cancelled': { title: 'Antrean Dibatalkan',    body: 'Antrean Anda dibatalkan oleh petugas.' },
 };
 
 let nearLevelNotified = {{ $queue->notified_near_level ?? 'null' }};

@@ -29,6 +29,7 @@ class DashboardController extends Controller
             'called'    => $todayQueues->where('status', 'called')->count(),
             'completed' => $todayQueues->where('status', 'completed')->count(),
             'skipped'   => $todayQueues->where('status', 'skipped')->count(),
+            'cancelled' => $todayQueues->where('status', 'cancelled')->count(),
             'expired'   => $todayQueues->where('status', 'expired')->count(),
         ];
 

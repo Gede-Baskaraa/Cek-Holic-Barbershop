@@ -88,7 +88,7 @@
 </form>
 
 {{-- ── KPI Cards ───────────────────────────────────────────────────────────── --}}
-<div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4 mb-6">
+<div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-4 mb-6">
     @php
     $kpis = [
         ['label'=>'Total Antrean',    'value'=>$total,         'sub'=>'terdaftar',          'color'=>'bg-gray-900',
@@ -96,6 +96,9 @@
             'link' => route('admin.queues.index', array_filter(['date_from'=>$from->toDateString(), 'date_to'=>$to->toDateString(), 'branch_id'=>$branchId]))],
         ['label'=>'Selesai',          'value'=>$completed,     'sub'=>'dilayani',           'color'=>'bg-gray-700', 'icon'=>'M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z'],
         ['label'=>'Dilewati',         'value'=>$skipped,       'sub'=>'tidak hadir',        'color'=>'bg-gray-500', 'icon'=>'M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z'],
+        ['label'=>'Dibatalkan',       'value'=>$cancelled,     'sub'=>'dibatalkan loket',   'color'=>'bg-rose-600',
+            'icon'=>'M6 18L18 6M6 6l12 12',
+            'link' => route('admin.queues.index', array_filter(['date_from'=>$from->toDateString(), 'date_to'=>$to->toDateString(), 'branch_id'=>$branchId, 'status'=>'cancelled']))],
         ['label'=>'Kedaluwarsa',      'value'=>$expired,       'sub'=>'tidak check-in',     'color'=>'bg-gray-400', 'icon'=>'M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z'],
         ['label'=>'Tk. Kehadiran',    'value'=>$attendRate.'%','sub'=>'check-in / daftar',  'color'=>'bg-gray-600', 'icon'=>'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2m-6 9l2 2 4-4'],
         ['label'=>'Tk. Selesai',      'value'=>$completeRate.'%','sub'=>'selesai / hadir',  'color'=>'bg-gray-800', 'icon'=>'M13 10V3L4 14h7v7l9-11h-7z'],
@@ -230,7 +233,10 @@
                     <div class="bg-emerald-400 rounded-full" style="width:{{ $b['total'] > 0 ? round($b['completed']/$b['total']*100) : 0 }}%"></div>
                     @endif
                     @if($b['skipped'] > 0)
-                    <div class="bg-rose-400 rounded-full" style="width:{{ $b['total'] > 0 ? round($b['skipped']/$b['total']*100) : 0 }}%"></div>
+                    <div class="bg-amber-400 rounded-full" style="width:{{ $b['total'] > 0 ? round($b['skipped']/$b['total']*100) : 0 }}%"></div>
+                    @endif
+                    @if($b['cancelled'] > 0)
+                    <div class="bg-rose-400 rounded-full" style="width:{{ $b['total'] > 0 ? round($b['cancelled']/$b['total']*100) : 0 }}%"></div>
                     @endif
                     @if($b['expired'] > 0)
                     <div class="bg-gray-300 rounded-full" style="width:{{ $b['total'] > 0 ? round($b['expired']/$b['total']*100) : 0 }}%"></div>
@@ -238,8 +244,9 @@
                 </div>
                 <div class="flex gap-4 flex-wrap mt-1.5 text-[10px] text-gray-400">
                     <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-emerald-400 inline-block"></span>Selesai {{ $b['completed'] }}</span>
-                    <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-rose-400 inline-block"></span>Lewati {{ $b['skipped'] }}</span>
-                    <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-gray-300 inline-block"></span>Kadaluarsa {{ $b['expired'] }}</span>
+                    <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-amber-400 inline-block"></span>Lewati {{ $b['skipped'] }}</span>
+                    <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-rose-400 inline-block"></span>Batal {{ $b['cancelled'] }}</span>
+                    <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-gray-300 inline-block"></span>Kedaluwarsa {{ $b['expired'] }}</span>
                 </div>
             </div>
             @endforeach
@@ -344,6 +351,12 @@ const fp = flatpickr('#flatpickr-range', {
 
         // Auto-submit when range complete (2 dates selected)
         if (selectedDates.length === 2) {
+            document.getElementById('rekap-form').submit();
+        }
+    },
+    onClose(selectedDates) {
+        // Submit 1-day custom filter if user picked only one date and closed calendar
+        if (selectedDates.length === 1) {
             document.getElementById('rekap-form').submit();
         }
     },

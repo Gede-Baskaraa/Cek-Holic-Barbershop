@@ -52,6 +52,7 @@
         .badge-called    { background: #e2e8f0; color: #1e293b; border: 1px solid #94a3b8; }  /* slate gray — distinct but not stark */
         .badge-completed { background: #f0fdf4; color: #14532d; border: 1px solid #bbf7d0; }  /* keep green — universal 'success' */
         .badge-skipped   { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }  /* keep red — universal 'warning' */
+        .badge-cancelled { background: #fff1f2; color: #9f1239; border: 1px solid #fecdd3; }  /* rose — admin cancelled */
         .badge-expired   { background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; }  /* gray — neutral/inactive */
 
         /* Sidebar overlay */

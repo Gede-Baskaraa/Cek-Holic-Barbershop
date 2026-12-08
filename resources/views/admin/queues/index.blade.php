@@ -50,7 +50,7 @@
         @include('components.filter-dropdown', [
             'id' => 'f-status', 'name' => 'status', 'label' => 'Status',
             'icon' => '<svg class="w-4 h-4 text-gray-400 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>',
-            'options' => ['pending'=>'Menunggu','active'=>'Check-in','called'=>'Dipanggil','completed'=>'Selesai','skipped'=>'Dilewati','expired'=>'Kedaluwarsa'],
+            'options' => ['pending'=>'Menunggu','active'=>'Check-in','called'=>'Dipanggil','completed'=>'Selesai','skipped'=>'Dilewati','cancelled'=>'Dibatalkan','expired'=>'Kedaluwarsa'],
             'value' => request('status', ''),
             'allLabel' => 'Semua Status',
         ])

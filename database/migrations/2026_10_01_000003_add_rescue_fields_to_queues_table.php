@@ -26,12 +26,16 @@ return new class extends Migration
 
         // Antrean skipped lama: anggap jendela penyelamatan mulai dari update
         // terakhir. Yang sudah lewat 60 menit akan hangus pada tick berikutnya.
+        $deadlineExpr = DB::getDriverName() === 'sqlite'
+            ? "datetime(updated_at, '+60 minutes')"
+            : 'DATE_ADD(updated_at, INTERVAL 60 MINUTE)';
+
         DB::table('queues')
             ->where('status', 'skipped')
             ->whereNull('rescue_deadline')
             ->update([
                 'skipped_at'      => DB::raw('updated_at'),
-                'rescue_deadline' => DB::raw('DATE_ADD(updated_at, INTERVAL 60 MINUTE)'),
+                'rescue_deadline' => DB::raw($deadlineExpr),
             ]);
     }
 

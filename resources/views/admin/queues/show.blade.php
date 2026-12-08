@@ -92,6 +92,13 @@
                         <span class="font-medium">{{ $queue->completed_at->translatedFormat('d M Y, H:i') }}</span>
                     </div>
                     @endif
+                    @if($queue->cancelled_at)
+                    <div class="flex items-center gap-3 text-sm">
+                        <div class="w-2 h-2 rounded-full bg-rose-400"></div>
+                        <span class="text-gray-500">Dibatalkan:</span>
+                        <span class="font-medium">{{ $queue->cancelled_at->translatedFormat('d M Y, H:i') }}</span>
+                    </div>
+                    @endif
                 </div>
             </div>
 

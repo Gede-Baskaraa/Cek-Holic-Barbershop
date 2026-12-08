@@ -39,7 +39,7 @@ class QueueController extends Controller
             $query->where('queues.branch_id', $branchFilter);
         }
         $statusFilter = $request->query('status', '');
-        if (in_array($statusFilter, ['pending', 'active', 'called', 'completed', 'skipped', 'expired'], true)) {
+        if (in_array($statusFilter, ['pending', 'active', 'called', 'completed', 'skipped', 'expired', 'cancelled'], true)) {
             $query->where('queues.status', $statusFilter);
         }
         $barberFilter = $request->query('barber_id', '');
@@ -125,7 +125,7 @@ class QueueController extends Controller
                     $q->whereDate('queues.created_at', today())
                       ->whereIn('status', ['active', 'called', 'pending'])
                       ->with(['customer', 'service'])
-                      ->orderByRaw("FIELD(status, 'called', 'active', 'pending')")
+                      ->orderByRaw("CASE status WHEN 'called' THEN 0 WHEN 'active' THEN 1 ELSE 2 END")
                       ->orderByDesc('priority')
                       ->orderBy('id');
                 }])
@@ -163,6 +163,14 @@ class QueueController extends Controller
     {
         if ($queue->status !== Queue::STATUS_ACTIVE) {
             return back()->with('error', 'Hanya antrean yang sudah hadir (tervalidasi) yang dapat dipanggil.');
+        }
+
+        $chairBusy = Queue::where('barber_id', $queue->barber_id)
+            ->where('status', Queue::STATUS_CALLED)
+            ->whereDate('created_at', today())
+            ->exists();
+        if ($chairBusy) {
+            return back()->with('error', 'Barber ini masih melayani antrean lain. Selesaikan atau lewati terlebih dahulu.');
         }
 
         $queue->update([
@@ -239,7 +247,7 @@ class QueueController extends Controller
     }
 
     /**
-     * Cancel the queue permanently — immediately marks as expired/hangus.
+     * Cancel the queue permanently — immediately marks as cancelled.
      */
     public function cancel(Queue $queue): RedirectResponse
     {
@@ -249,12 +257,12 @@ class QueueController extends Controller
             Queue::STATUS_CALLED,
             Queue::STATUS_SKIPPED,
         ], true)) {
-            return back()->with('error', 'Antrean yang sudah selesai atau hangus tidak dapat dibatalkan.');
+            return back()->with('error', 'Antrean yang sudah selesai, kedaluwarsa, atau dibatalkan tidak dapat dibatalkan lagi.');
         }
 
         $queue->update([
-            'status'          => Queue::STATUS_EXPIRED,
-            'expired_at'      => now(),
+            'status'          => Queue::STATUS_CANCELLED,
+            'cancelled_at'    => now(),
             'rescue_deadline' => null,
             'priority'        => 0,
         ]);
@@ -267,7 +275,7 @@ class QueueController extends Controller
 
         $this->advanceBarberQueueAfterRemoval($queue);
 
-        return back()->with('success', "❌ Antrean #{$queue->queue_number} ({$queue->customer_name}) telah dibatalkan dan hangus.");
+        return back()->with('success', "❌ Antrean #{$queue->queue_number} ({$queue->customer_name}) telah dibatalkan.");
     }
 
     /**
