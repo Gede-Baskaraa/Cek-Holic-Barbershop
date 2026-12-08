@@ -49,15 +49,16 @@ class QueueController extends Controller
             ->with(['barbers' => fn($q) => $q->where('is_available', true)])
             ->get()
             ->map(function (Branch $branch) {
-                $barberStats = $branch->barbers->map(fn(Barber $barber) => $barber->getQueueStats());
+                $barberSummaries = $this->mapAvailableBarbers($branch->barbers);
 
-                $branch->present_count          = $barberStats->sum('present_count');
-                $branch->not_present_count      = $barberStats->sum('not_present_count');
+                $branch->present_count          = $barberSummaries->sum('present_count');
+                $branch->not_present_count      = $barberSummaries->sum('not_present_count');
                 $branch->total_active_count     = $branch->present_count + $branch->not_present_count;
-                $branch->available_barber_count = $branch->barbers->count();
-                $branch->fastest_wait_minutes   = $barberStats->isNotEmpty()
-                    ? (int) $barberStats->min('estimated_wait_minutes')
+                $branch->available_barber_count = $barberSummaries->count();
+                $branch->fastest_wait_minutes   = $barberSummaries->isNotEmpty()
+                    ? (int) $barberSummaries->min('estimated_wait_minutes')
                     : null;
+                $branch->barber_summaries       = $barberSummaries;
 
                 return $branch;
             });
@@ -88,11 +89,24 @@ class QueueController extends Controller
             ->where('is_active', true)
             ->get();
 
-        $barbers = Barber::query()
-            ->where('branch_id', $branch->id)
-            ->where('is_available', true)
-            ->get()
-            ->map(function ($barber) {
+        $barbers = $this->mapAvailableBarbers(
+            Barber::query()
+                ->where('branch_id', $branch->id)
+                ->where('is_available', true)
+                ->get()
+        );
+
+        return view('customer.queue.take', compact('branch', 'services', 'barbers'));
+    }
+
+    /**
+     * Lengkapi setiap barber dengan statistik antrean hari ini dan urutkan
+     * sesuai aturan auto-assign (antrean tersedikit, lalu paling sedikit melayani).
+     */
+    private function mapAvailableBarbers($barbers)
+    {
+        return $barbers
+            ->map(function (Barber $barber) {
                 $stats = $barber->getQueueStats();
                 $barber->pending_count          = $stats['pending_count'];
                 $barber->present_count          = $stats['present_count'];
@@ -102,11 +116,8 @@ class QueueController extends Controller
                 $barber->today_served_count     = $barber->getTodayServedCount();
                 return $barber;
             })
-            // Sama dengan aturan auto-assign di store():
-            // 1) antrean menunggu tersedikit, 2) paling sedikit melayani hari ini.
-            ->sortBy(fn($b) => [$b->pending_count, $b->today_served_count]);
-
-        return view('customer.queue.take', compact('branch', 'services', 'barbers'));
+            ->sortBy(fn($b) => [$b->pending_count, $b->today_served_count])
+            ->values();
     }
 
     /**

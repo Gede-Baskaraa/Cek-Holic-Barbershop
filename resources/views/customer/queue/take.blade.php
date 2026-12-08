@@ -87,7 +87,7 @@
                 <div class="w-7 h-7 rounded-full bg-gray-100 flex items-center justify-center text-gray-900 text-xs font-bold">2</div>
                 <div>
                     <h2 class="font-bold text-gray-900">Pilih Barber</h2>
-                    <p class="text-xs text-gray-400">Kosongkan untuk barber tercepat otomatis</p>
+                    <p class="text-xs text-gray-400">Pantau antrean di lokasi (hijau) &amp; belum hadir (oranye) per barber sebelum memilih</p>
                 </div>
             </div>
             <div class="p-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -96,7 +96,14 @@
                     $fastestBarber = $barbers->first();
                 @endphp
                 <label for="barber_auto" class="cursor-pointer">
-                    <input type="radio" id="barber_auto" name="barber_id" value="" class="peer sr-only" checked>
+                    <input type="radio" id="barber_auto" name="barber_id" value="" class="peer sr-only" checked
+                           data-barber-radio="1"
+                           data-auto="1"
+                           data-name="{{ $fastestBarber?->name ?? 'Otomatis' }}"
+                           data-present="{{ (int) ($fastestBarber?->present_count ?? 0) }}"
+                           data-not-present="{{ (int) ($fastestBarber?->not_present_count ?? 0) }}"
+                           data-serving="{{ $fastestBarber?->current_serving ? '1' : '0' }}"
+                           data-wait="{{ (int) round($fastestBarber?->estimated_wait_minutes ?? 0) }}">
                     <div class="border-2 border-gray-100 rounded-xl p-4 peer-checked:border-gray-400 peer-checked:bg-gray-50/60 hover:border-gray-200 transition-all h-full">
                         <div class="flex items-start gap-3">
                             <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-gray-900 to-slate-800 flex items-center justify-center flex-shrink-0 shadow-sm shadow-gray-900/20">
@@ -141,7 +148,14 @@
 
                 @foreach($barbers as $barber)
                 <label for="barber_{{ $barber->id }}" class="cursor-pointer">
-                    <input type="radio" id="barber_{{ $barber->id }}" name="barber_id" value="{{ $barber->id }}" class="peer sr-only">
+                    <input type="radio" id="barber_{{ $barber->id }}" name="barber_id" value="{{ $barber->id }}" class="peer sr-only"
+                           data-barber-radio="1"
+                           data-auto="0"
+                           data-name="{{ $barber->name }}"
+                           data-present="{{ (int) $barber->present_count }}"
+                           data-not-present="{{ (int) $barber->not_present_count }}"
+                           data-serving="{{ $barber->current_serving ? '1' : '0' }}"
+                           data-wait="{{ (int) round($barber->estimated_wait_minutes) }}">
                     <div class="border-2 border-gray-100 rounded-xl p-4 peer-checked:border-gray-400 peer-checked:bg-gray-50/60 hover:border-gray-200 transition-all">
                         <div class="flex items-start gap-3">
                             <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-slate-600 to-slate-800 flex items-center justify-center text-white font-bold text-sm flex-shrink-0">
@@ -166,10 +180,9 @@
                                 <div class="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1">
                                     {{-- Currently serving --}}
                                     @if($barber->current_serving)
-                                    <span class="inline-flex items-center gap-1 text-xs text-gray-600">
+                                    <span class="inline-flex items-center gap-1 text-xs text-gray-600 font-medium">
                                         <svg class="w-3 h-3 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
-                                        <span class="font-mono font-bold text-gray-700">{{ $barber->current_serving }}</span>
-                                        <span class="text-gray-400">dilayani</span>
+                                        Sedang melayani
                                     </span>
                                     @elseif($barber->present_count > 0)
                                     <span class="inline-flex items-center gap-1 text-xs text-gray-500">
@@ -237,6 +250,15 @@
                     px-4 pt-3 pb-5 md:p-0
                     -mx-4 md:mx-0 mt-4">
 
+            <div id="barber-queue-summary"
+                 class="mb-3 rounded-xl bg-gray-50 border border-gray-200 px-4 py-3 text-xs text-gray-700 flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                    <span class="w-2 h-2 rounded-full bg-gray-900 flex-shrink-0"></span>
+                    <span id="summary-text" class="font-medium text-gray-700"></span>
+                </div>
+                <div id="summary-pills" class="flex flex-wrap items-center gap-1.5"></div>
+            </div>
+
             <button type="submit" id="submit-btn"
                     class="w-full flex items-center justify-center gap-2.5
                            bg-gradient-to-r from-gray-900 to-slate-800
@@ -265,6 +287,55 @@
 
 @push('scripts')
 <script>
+(function() {
+    const summaryBox = document.getElementById('barber-queue-summary');
+    const summaryText = document.getElementById('summary-text');
+    const summaryPills = document.getElementById('summary-pills');
+    const radios = document.querySelectorAll('input[data-barber-radio]');
+
+    function makePill(text, wrapClass, dotClass) {
+        const span = document.createElement('span');
+        span.className = 'inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full border ' + wrapClass;
+        const dot = document.createElement('span');
+        dot.className = 'w-1.5 h-1.5 rounded-full flex-shrink-0 ' + dotClass;
+        span.appendChild(dot);
+        span.appendChild(document.createTextNode(text));
+        return span;
+    }
+
+    function updateSummary() {
+        const checked = document.querySelector('input[data-barber-radio]:checked');
+        if (!checked || !summaryBox) return;
+
+        const isAuto = checked.dataset.auto === '1';
+        const name = checked.dataset.name || 'Barber';
+        const present = parseInt(checked.dataset.present || '0', 10);
+        const notPresent = parseInt(checked.dataset.notPresent || '0', 10);
+        const serving = checked.dataset.serving === '1';
+        const wait = parseInt(checked.dataset.wait || '0', 10);
+
+        const targetLabel = isAuto && name !== 'Otomatis' ? 'Otomatis (' + name + ')' : name;
+        let statusLabel = 'Sedang kosong';
+        if (serving) statusLabel = 'Sedang melayani';
+        else if (present > 0) statusLabel = 'Menunggu dipanggil';
+        else if (notPresent > 0) statusLabel = 'Kursi kosong';
+
+        const waitLabel = wait > 0 ? '~' + wait + ' menit tunggu' : 'Langsung dilayani';
+        summaryText.textContent = targetLabel + ': ' + statusLabel + ' · ' + waitLabel;
+
+        summaryPills.replaceChildren();
+        if (present > 0) {
+            summaryPills.appendChild(makePill(present + ' di lokasi', 'bg-emerald-50 text-emerald-700 border-emerald-200', 'bg-emerald-500'));
+        }
+        if (notPresent > 0) {
+            summaryPills.appendChild(makePill(notPresent + ' belum hadir', 'bg-orange-50 text-orange-700 border-orange-200', 'bg-orange-500'));
+        }
+    }
+
+    radios.forEach(r => r.addEventListener('change', updateSummary));
+    updateSummary();
+})();
+
 document.getElementById('take-queue-form').addEventListener('submit', function() {
     const btn = document.getElementById('submit-btn');
     btn.disabled = true;

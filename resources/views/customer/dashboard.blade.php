@@ -219,6 +219,34 @@
                         'present'    => $branch->present_count,
                         'notPresent' => $branch->not_present_count,
                     ])
+                    @if($branch->barber_summaries->isNotEmpty())
+                    <div class="mt-2.5 pt-2.5 border-t border-gray-200/70 space-y-1.5">
+                        @foreach($branch->barber_summaries as $barber)
+                        <div class="flex items-center justify-between gap-2 text-[11px]">
+                            <span class="font-semibold text-gray-700 truncate">{{ $barber->name }}</span>
+                            <div class="flex flex-wrap items-center justify-end gap-x-2 gap-y-0.5 flex-shrink-0">
+                                @if($barber->pending_count === 0)
+                                    <span class="text-gray-400 font-medium">Kosong · Langsung</span>
+                                @else
+                                    @if($barber->present_count > 0)
+                                    <span class="inline-flex items-center gap-1 font-semibold text-emerald-700">
+                                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>{{ $barber->present_count }} di lokasi
+                                    </span>
+                                    @endif
+                                    @if($barber->not_present_count > 0)
+                                    <span class="inline-flex items-center gap-1 font-semibold text-orange-700">
+                                        <span class="w-1.5 h-1.5 rounded-full bg-orange-500"></span>{{ $barber->not_present_count }} belum hadir
+                                    </span>
+                                    @endif
+                                    <span class="text-gray-500 font-medium">
+                                        · {{ (int) round($barber->estimated_wait_minutes) > 0 ? '~' . (int) round($barber->estimated_wait_minutes) . ' mnt' : 'Segera' }}
+                                    </span>
+                                @endif
+                            </div>
+                        </div>
+                        @endforeach
+                    </div>
+                    @endif
                 </div>
                 @endif
 
