@@ -29,12 +29,18 @@
                     <svg class="w-3.5 h-3.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/></svg>
                     {{ $branch->address }}
                 </p>
+                @if($branch->open_time && $branch->close_time)
+                <p class="text-white/50 text-xs mt-1">
+                    Buka {{ \Carbon\Carbon::parse($branch->open_time)->format('H:i') }}–{{ \Carbon\Carbon::parse($branch->close_time)->format('H:i') }}
+                    · antrean hanya diterima bila estimasi selesai sebelum jam tutup
+                </p>
+                @endif
             </div>
         </div>
     </div>
 
-    {{-- Step indicators --}}
-    <div class="flex items-center gap-2 mb-6">
+    {{-- Step indicators (disembunyikan di HP — hanya tampil sm ke atas) --}}
+    <div class="hidden sm:flex items-center gap-2 mb-6">
         @foreach(['Pilih Layanan', 'Pilih Barber', 'Catatan'] as $i => $step)
         <div class="flex items-center gap-2 {{ $loop->last ? '' : 'flex-1' }}">
             <div class="w-6 h-6 rounded-full bg-gradient-to-br from-gray-900 to-slate-800 flex items-center justify-center text-white text-xs font-bold flex-shrink-0">{{ $i+1 }}</div>
@@ -46,7 +52,8 @@
         @endforeach
     </div>
 
-    <form method="POST" action="{{ route('customer.queue.store', $branch) }}" id="take-queue-form" class="space-y-4">
+    <form method="POST" action="{{ route('customer.queue.store', $branch) }}" id="take-queue-form" class="space-y-4"
+          data-close-at="{{ $closeAt?->toIso8601String() }}" data-buffer="{{ $closingBuffer }}">
         @csrf
 
         {{-- Step 1: Service --}}
@@ -62,6 +69,7 @@
                 @foreach($services as $service)
                 <label for="service_{{ $service->id }}" class="cursor-pointer">
                     <input type="radio" id="service_{{ $service->id }}" name="service_id" value="{{ $service->id }}"
+                           data-duration="{{ $service->duration_minutes }}"
                            class="peer sr-only" {{ old('service_id') == $service->id ? 'checked' : '' }}>
                     <div class="border-2 border-gray-100 rounded-xl p-4 peer-checked:border-gray-400 peer-checked:bg-gray-50/60 hover:border-gray-200 transition-all h-full">
                         <div class="flex justify-between items-start gap-2 mb-1.5">
@@ -219,6 +227,8 @@
                                     'present'    => $barber->present_count,
                                     'notPresent' => $barber->not_present_count,
                                 ])
+                                {{-- Diisi JS: peringatan bila estimasi tidak muat sebelum tutup --}}
+                                <p class="barber-fit hidden text-[11px] font-semibold text-red-500 mt-1.5"></p>
                             </div>
                         </div>
                     </div>
@@ -248,7 +258,7 @@
                     backdrop-blur-md md:backdrop-blur-none
                     border-t border-gray-100 md:border-0
                     px-4 pt-3 pb-5 md:p-0
-                    -mx-4 md:mx-0 mt-4">
+                    mt-4">
 
             @php
                 $initName = $fastestBarber?->name ?? 'Otomatis';
@@ -347,12 +357,54 @@
         }
     }
 
+    function refreshClosingWindow() {
+        const form = document.getElementById('take-queue-form');
+        if (!form || !form.dataset.closeAt) return;
+
+        const closeTs = new Date(form.dataset.closeAt).getTime() - (parseInt(form.dataset.buffer || '0', 10) * 60000);
+        const fmt = ts => new Date(ts).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+        const svc = document.querySelector('input[name="service_id"]:checked');
+        const duration = svc ? parseInt(svc.dataset.duration || '0', 10) : 0;
+        let fellBackToAuto = false;
+
+        document.querySelectorAll('input[name="barber_id"][data-auto="0"][data-wait]').forEach(radio => {
+            const wait = parseInt(radio.dataset.wait || '0', 10);
+            const finish = Date.now() + (wait + duration) * 60000;
+            const label = radio.closest('label');
+            const note = label ? label.querySelector('.barber-fit') : null;
+            const fits = !svc || finish <= closeTs;
+
+            radio.disabled = !fits;
+            if (!fits && radio.checked) {
+                const auto = document.getElementById('barber_auto');
+                if (auto) {
+                    auto.checked = true;
+                    fellBackToAuto = true;
+                }
+            }
+            if (note) {
+                note.textContent = fits ? '' : 'Tidak muat sebelum tutup (est. selesai ' + fmt(finish) + ')';
+                note.classList.toggle('hidden', fits);
+            }
+            if (label) label.classList.toggle('opacity-50', !fits);
+        });
+
+        if (fellBackToAuto) updateSummary();
+    }
+
     document.addEventListener('change', function(e) {
+        if (e.target && e.target.matches('input[name="service_id"]')) {
+            refreshClosingWindow();
+        }
         if (e.target && e.target.matches('input[data-barber-radio]')) {
             updateSummary();
         }
     });
-    document.addEventListener('live-content-updated', updateSummary);
+    document.addEventListener('live-content-updated', function() {
+        refreshClosingWindow();
+        updateSummary();
+    });
+    refreshClosingWindow();
     updateSummary();
 })();
 

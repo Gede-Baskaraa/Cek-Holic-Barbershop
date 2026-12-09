@@ -178,7 +178,8 @@ class Queue extends Model
             $duration = (int) ($ahead->service?->duration_minutes ?? 30);
 
             if (in_array($ahead->status, [self::STATUS_CALLED, self::STATUS_ACTIVE], true)) {
-                $startedAt = $ahead->checked_in_at ?? $ahead->called_at ?? $ahead->created_at;
+                // Sedang dilayani: hitung dari saat dipanggil (fallback check-in)
+                $startedAt = $ahead->called_at ?? $ahead->checked_in_at ?? $ahead->created_at;
                 $elapsed   = (int) round(max(0, \Carbon\Carbon::parse($startedAt)->diffInMinutes(now())));
                 $minutes  += (int) max(0, $duration - $elapsed);
             } else {
@@ -191,10 +192,11 @@ class Queue extends Model
 
     // ── Penyelamatan antrean yang dilewati ────────────────────────────────
 
-    /** Masih boleh diselamatkan (scan QR ulang sebelum tenggat)? */
+    /** Masih boleh diselamatkan (scan QR ulang / validasi admin sebelum tenggat)? */
     public function canRescue(): bool
     {
         return $this->status === self::STATUS_SKIPPED
+            && $this->rescued_at === null  // maksimal 1x penyelamatan per antrean
             && $this->rescue_deadline !== null
             && now()->lessThan($this->rescue_deadline);
     }

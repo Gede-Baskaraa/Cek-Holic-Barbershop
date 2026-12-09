@@ -137,6 +137,7 @@ class QueueController extends Controller
         if ($selectedBranch) {
             $skippedRescueQueues = Queue::where('branch_id', $selectedBranch->id)
                 ->where('status', Queue::STATUS_SKIPPED)
+                ->whereNull('rescued_at')
                 ->whereDate('created_at', today())
                 ->whereNotNull('rescue_deadline')
                 ->where('rescue_deadline', '>', now())
@@ -234,7 +235,9 @@ class QueueController extends Controller
 
         $fresh = $queue->fresh();
         if ($fresh->status === Queue::STATUS_EXPIRED) {
-            $info = ' Antrean langsung hangus karena sudah di luar jam operasional cabang (tidak ada waktu scan ulang).';
+            $info = $fresh->rescued_at
+                ? ' Antrean hangus — batas penyelamatan hanya 1 kali per antrean.'
+                : ' Antrean langsung hangus karena sudah di luar jam operasional cabang (tidak ada waktu scan ulang).';
         } elseif ($fresh->rescue_deadline) {
             $info = ' Customer bisa scan QR lagi atau minta validasi admin sebelum '
                 . $fresh->rescue_deadline->translatedFormat('H:i')
@@ -267,10 +270,12 @@ class QueueController extends Controller
             'priority'        => 0,
         ]);
 
-        try {
-            \Illuminate\Support\Facades\Bus::dispatchSync(new SendQueuePushNotification($queue->id, 'cancelled'));
-        } catch (\Throwable $e) {
-            // Silent — notification failure must not block cancellation
+        if (! $queue->isGuest()) {
+            try {
+                \Illuminate\Support\Facades\Bus::dispatchSync(new SendQueuePushNotification($queue->id, 'cancelled'));
+            } catch (\Throwable $e) {
+                // Silent — notification failure must not block cancellation
+            }
         }
 
         $this->advanceBarberQueueAfterRemoval($queue);
@@ -301,18 +306,7 @@ class QueueController extends Controller
      */
     public static function notifyNewlyNear(Queue $changed): void
     {
-        try {
-            foreach (Queue::newlyNear($changed) as [$candidate, $level]) {
-                $candidate->update(['notified_near_at' => now(), 'notified_near_level' => $level]);
-                \Illuminate\Support\Facades\Bus::dispatchSync(
-                    new SendQueuePushNotification($candidate->id, 'near', $level)
-                );
-            }
-        } catch (\Throwable $e) {
-            \Illuminate\Support\Facades\Log::warning('Push near failed (non-fatal)', [
-                'queue_id' => $changed->id, 'error' => $e->getMessage(),
-            ]);
-        }
+        app(\App\Services\QueueRescueService::class)->notifyNear($changed);
     }
 
     /**

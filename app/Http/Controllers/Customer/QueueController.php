@@ -78,6 +78,8 @@ class QueueController extends Controller
         }
         $user = Auth::user();
 
+        Queue::expirePending();
+
         // Check for existing active queue at this branch
         $existingQueue = $user->activeQueue($branch->id);
         if ($existingQueue) {
@@ -96,12 +98,20 @@ class QueueController extends Controller
                 ->get()
         );
 
-        return view('customer.queue.take', compact('branch', 'services', 'barbers'));
+        // Info jendela waktu: dipakai UI untuk menandai barber yang antreannya
+        // tidak akan selesai sebelum cabang tutup.
+        $windowSvc   = app(\App\Services\QueueWindowService::class);
+        $closeAt     = $windowSvc->closingAt($branch);
+        $barberWaits = $barbers->mapWithKeys(fn($b) => [$b->id => (int) $b->estimated_wait_minutes]);
+
+        return view('customer.queue.take', compact(
+            'branch', 'services', 'barbers', 'closeAt', 'barberWaits'
+        ) + ['closingBuffer' => \App\Services\QueueWindowService::CLOSING_BUFFER_MINUTES]);
     }
 
     /**
      * Lengkapi setiap barber dengan statistik antrean hari ini dan urutkan
-     * sesuai aturan auto-assign (antrean tersedikit, lalu paling sedikit melayani).
+     * sesuai aturan auto-assign (estimasi tunggu tercepat, lalu paling sedikit melayani).
      */
     private function mapAvailableBarbers($barbers)
     {
@@ -116,7 +126,7 @@ class QueueController extends Controller
                 $barber->today_served_count     = $barber->getTodayServedCount();
                 return $barber;
             })
-            ->sortBy(fn($b) => [$b->pending_count, $b->today_served_count])
+            ->sortBy(fn($b) => [$b->estimated_wait_minutes, $b->today_served_count])
             ->values();
     }
 
@@ -154,25 +164,39 @@ class QueueController extends Controller
             ->where('branch_id', $branch->id)
             ->firstOrFail();
 
-        // Select barber: manual or auto (fastest)
+        Queue::expirePending();
+
+        // Select barber: manual or auto (paling cepat selesai)
         if ($request->filled('barber_id')) {
             $barber = Barber::where('id', $request->barber_id)
                 ->where('branch_id', $branch->id)
                 ->where('is_available', true)
                 ->firstOrFail();
         } else {
-            // Auto-assign: 1) antrean menunggu paling sedikit,
-            // 2) bila sama → yang paling sedikit melayani hari ini.
+            // Auto-assign berdasarkan ESTIMASI TUNGGU (bukan jumlah antrean):
+            // barber dengan 1 antrean panjang bisa lebih lama dari barber
+            // dengan 2 antrean pendek. Tie-break: paling sedikit melayani.
             $barber = Barber::query()
                 ->where('branch_id', $branch->id)
                 ->where('is_available', true)
                 ->get()
-                ->sortBy(fn($b) => [$b->getPendingQueueCount(), $b->getTodayServedCount()])
+                ->sortBy(fn($b) => [$b->getQueueStats()['estimated_wait_minutes'], $b->getTodayServedCount()])
                 ->first();
 
             if (!$barber) {
                 return back()->with('error', 'Tidak ada barber yang tersedia saat ini.');
             }
+        }
+
+        // Aturan jam tutup: antrean hanya diterima bila estimasi selesai
+        // (tunggu + durasi layanan) masih sebelum cabang tutup.
+        $window = app(\App\Services\QueueWindowService::class)->evaluate($branch, $barber, $service);
+        if (! $window['ok']) {
+            return back()->withInput()->with(
+                'error',
+                "Tidak bisa mengambil antrean di {$branch->name}: {$window['reason']}. "
+                . 'Pilih layanan yang lebih singkat, barber lain, atau datang lagi besok.'
+            );
         }
 
         $queueNumber = null;
@@ -191,7 +215,7 @@ class QueueController extends Controller
                 'branch_id'    => $branch->id,
                 'status'       => Queue::STATUS_PENDING,
                 'notes'        => $request->notes,
-                'expired_at'   => now()->addMinutes(60),
+                'expired_at'   => app(\App\Services\QueueWindowService::class)->checkinDeadline($branch, $service),
             ]);
         });
 

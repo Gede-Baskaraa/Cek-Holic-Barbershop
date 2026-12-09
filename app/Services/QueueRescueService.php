@@ -73,9 +73,10 @@ class QueueRescueService
         $skippedAt = now();
         $deadline  = $this->deadlineFor($queue->branch, $queue->service, $skippedAt);
 
-        // Di luar jam operasional (tutup − durasi sudah lewat): tidak ada waktu
-        // scan ulang → langsung hangus.
-        $expiredNow = $deadline->lessThanOrEqualTo($skippedAt);
+        // Di luar jam operasional (tutup − durasi sudah lewat), atau antrean yang
+        // SUDAH pernah diselamatkan → tidak ada masa penyelamatan lagi, langsung hangus.
+        $alreadyRescued = $queue->rescued_at !== null;
+        $expiredNow = $alreadyRescued || $deadline->lessThanOrEqualTo($skippedAt);
 
         $queue->update([
             'status'          => $expiredNow ? Queue::STATUS_EXPIRED : Queue::STATUS_SKIPPED,
@@ -85,7 +86,8 @@ class QueueRescueService
             'priority'        => 0,
         ]);
 
-        if ($notify) {
+        // Walk-in tidak punya perangkat/akun customer → tidak perlu push.
+        if ($notify && ! $queue->isGuest()) {
             // Jangan pernah menggagalkan aksi loket karena push bermasalah.
             try {
                 Bus::dispatchSync(new SendQueuePushNotification($queue->id, $expiredNow ? 'hangus' : 'skipped'));
@@ -112,10 +114,15 @@ class QueueRescueService
             // Notifikasi dikirim lewat queue worker (bisa banyak antrean sekaligus).
             $this->markSkipped($queue, notify: false);
 
-            try {
-                SendQueuePushNotification::dispatch($queue->id, $queue->fresh()->status === Queue::STATUS_EXPIRED ? 'hangus' : 'skipped');
-            } catch (\Throwable $e) {
-                Log::warning('Push auto-skip failed (non-fatal)', ['queue_id' => $queue->id, 'error' => $e->getMessage()]);
+            // Samakan dengan "Lewati" manual: pelanggan di belakang dapat pembaruan estimasi
+            $this->notifyNear($queue);
+
+            if (! $queue->isGuest()) {
+                try {
+                    SendQueuePushNotification::dispatch($queue->id, $queue->fresh()->status === Queue::STATUS_EXPIRED ? 'hangus' : 'skipped');
+                } catch (\Throwable $e) {
+                    Log::warning('Push auto-skip failed (non-fatal)', ['queue_id' => $queue->id, 'error' => $e->getMessage()]);
+                }
             }
         }
 
@@ -145,10 +152,12 @@ class QueueRescueService
                 'priority'   => 0,
             ]);
 
-            try {
-                SendQueuePushNotification::dispatch($queue->id, 'hangus');
-            } catch (\Throwable $e) {
-                Log::warning('Push hangus failed (non-fatal)', ['queue_id' => $queue->id, 'error' => $e->getMessage()]);
+            if (! $queue->isGuest()) {
+                try {
+                    SendQueuePushNotification::dispatch($queue->id, 'hangus');
+                } catch (\Throwable $e) {
+                    Log::warning('Push hangus failed (non-fatal)', ['queue_id' => $queue->id, 'error' => $e->getMessage()]);
+                }
             }
         }
 
@@ -191,10 +200,12 @@ class QueueRescueService
 
             $fresh = $queue->fresh(['barber', 'service', 'branch']);
 
-            try {
-                Bus::dispatchSync(new SendQueuePushNotification($fresh->id, 'rescued'));
-            } catch (\Throwable $e) {
-                Log::warning('Push rescued failed (non-fatal)', ['queue_id' => $fresh->id, 'error' => $e->getMessage()]);
+            if (! $fresh->isGuest()) {
+                try {
+                    Bus::dispatchSync(new SendQueuePushNotification($fresh->id, 'rescued'));
+                } catch (\Throwable $e) {
+                    Log::warning('Push rescued failed (non-fatal)', ['queue_id' => $fresh->id, 'error' => $e->getMessage()]);
+                }
             }
 
             // Pelanggan yang tergeser: perbarui estimasi + beri tahu.
@@ -241,10 +252,12 @@ class QueueRescueService
             'priority'  => 0,
         ]);
 
-        try {
-            Bus::dispatchSync(new SendQueuePushNotification($next->id, 'called'));
-        } catch (\Throwable $e) {
-            Log::warning('Push auto-call failed (non-fatal)', ['queue_id' => $next->id, 'error' => $e->getMessage()]);
+        if (! $next->isGuest()) {
+            try {
+                Bus::dispatchSync(new SendQueuePushNotification($next->id, 'called'));
+            } catch (\Throwable $e) {
+                Log::warning('Push auto-call failed (non-fatal)', ['queue_id' => $next->id, 'error' => $e->getMessage()]);
+            }
         }
 
         return $next;
@@ -268,6 +281,9 @@ class QueueRescueService
             ->get();
 
         foreach ($waiting as $queue) {
+            if ($queue->isGuest()) {
+                continue;
+            }
             $position = $queue->position_in_queue;
             $estimate = $queue->estimated_wait_minutes;
 
@@ -286,7 +302,33 @@ class QueueRescueService
     }
 
     /**
-     * Barber paling luang di cabang (antrean menunggu paling sedikit).
+     * Kirim push "segera giliran" bertingkat (3 → 2 → 1 di depan) ke antrean
+     * yang turun level akibat perubahan $changed. Tiap level dikirim sekali
+     * (notified_near_level); kegagalan push tidak menggagalkan aksi loket.
+     *
+     * Dipakai SAMA PERSIS oleh "Lewati" manual dan auto-skip 5 menit agar
+     * pelanggan di belakang menerima pembaruan estimasi pada kedua jalur.
+     */
+    public function notifyNear(Queue $changed): void
+    {
+        try {
+            foreach (Queue::newlyNear($changed) as [$candidate, $level]) {
+                if ($candidate->isGuest()) {
+                    continue;
+                }
+                $candidate->update(['notified_near_at' => now(), 'notified_near_level' => $level]);
+                Bus::dispatchSync(new SendQueuePushNotification($candidate->id, 'near', $level));
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Push near failed (non-fatal)', [
+                'queue_id' => $changed->id, 'error' => $e->getMessage(),
+            ]);
+        }
+    }
+
+    /**
+     * Barber paling cepat tersedia di cabang: estimasi tunggu (sisa layanan
+     * berjalan + durasi antrean menunggu) paling kecil, tie-break id.
      */
     private function leastBusyBarber(?int $branchId): ?Barber
     {
@@ -296,12 +338,8 @@ class QueueRescueService
 
         return Barber::where('branch_id', $branchId)
             ->where('is_available', true)
-            ->withCount(['queues as pending_count' => function ($q) {
-                $q->whereDate('queues.created_at', today())
-                  ->whereIn('status', ['pending', 'active']);
-            }])
-            ->orderBy('pending_count')
-            ->orderBy('id')
+            ->get()
+            ->sortBy(fn(Barber $b) => [$b->getQueueStats()['estimated_wait_minutes'], $b->id])
             ->first();
     }
 }

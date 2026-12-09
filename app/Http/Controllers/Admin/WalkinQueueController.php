@@ -91,7 +91,7 @@ class WalkinQueueController extends Controller
             ->where('branch_id', $branch->id)
             ->firstOrFail();
 
-        // Select or auto-assign barber
+        // Select or auto-assign barber (estimasi tunggu tercepat)
         if ($request->filled('barber_id')) {
             $barber = Barber::where('id', $request->barber_id)
                 ->where('branch_id', $branch->id)
@@ -101,12 +101,22 @@ class WalkinQueueController extends Controller
             $barber = Barber::where('branch_id', $branch->id)
                 ->where('is_available', true)
                 ->get()
-                ->sortBy(fn($b) => $b->getPendingQueueCount())
+                ->sortBy(fn($b) => [$b->getQueueStats()['estimated_wait_minutes'], $b->getTodayServedCount()])
                 ->first();
 
             if (!$barber) {
                 return back()->withInput()->with('error', 'Tidak ada barber yang tersedia saat ini.');
             }
+        }
+
+        // Aturan jam tutup: antrean walk-in juga harus selesai sebelum cabang tutup.
+        Queue::expirePending();
+        $window = app(\App\Services\QueueWindowService::class)->evaluate($branch, $barber, $service);
+        if (! $window['ok']) {
+            return back()->withInput()->with(
+                'error',
+                "Walk-in ditolak: {$window['reason']}. Pilih layanan lebih singkat atau barber lain."
+            );
         }
 
         // Use or create a system "walk-in" user as placeholder for customer_id

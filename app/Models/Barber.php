@@ -91,7 +91,9 @@ class Barber extends Model
         foreach ($queues as $q) {
             $dur = (int) ($q->service?->duration_minutes ?? 30);
             if (in_array($q->status, ['called', 'active'])) {
-                $startedAt   = $q->checked_in_at ?? $q->called_at ?? $q->created_at;
+                // Yang sedang dilayani: hitung dari saat DIPANGGIL (bukan check-in,
+                // karena check-in bisa jauh lebih awal dan membuat estimasi terlalu optimis).
+                $startedAt   = $q->called_at ?? $q->checked_in_at ?? $q->created_at;
                 $elapsed     = (int) round(max(0, \Carbon\Carbon::parse($startedAt)->diffInMinutes(now())));
                 $waitMinutes += (int) max(0, $dur - $elapsed);
             } else {

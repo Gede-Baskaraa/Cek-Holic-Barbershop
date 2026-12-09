@@ -34,11 +34,28 @@ class ProfileController extends Controller
 
         $user->fill($validated);
 
-        if ($user->isDirty('email')) {
+        $emailChanged = $user->isDirty('email');
+        if ($emailChanged) {
             $user->email_verified_at = null;
         }
 
         $user->save();
+
+        // Email berubah → wajib verifikasi ulang. Kirim OTP baru dan arahkan
+        // ke halaman verifikasi (tanpa ini user "tersangkut" tanpa kode).
+        if ($emailChanged && $user->role === 'customer') {
+            $issued = app(\App\Services\PasswordResetOtpService::class)->issue($user->email, null);
+
+            $request->session()->put('verify_user_id', $user->id);
+            $request->session()->put('verify_otp_id', $issued['otp']->id);
+
+            \App\Jobs\SendPasswordResetOtp::dispatch(
+                $issued['code'], $user->email, null, $user->name, 'verify'
+            );
+
+            return redirect()->route('verification.notice')
+                ->with('status', 'Email diperbarui. Masukkan kode 6 digit yang dikirim ke email baru Anda.');
+        }
 
         return back()->with('success', 'Profil berhasil diperbarui.');
     }

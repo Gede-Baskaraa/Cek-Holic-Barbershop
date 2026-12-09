@@ -345,6 +345,10 @@
     }
 
     async function pollQueues() {
+        // Jangan reload halaman saat customer sedang memindai QR
+        const qrModal = document.getElementById('qr-modal');
+        if (qrModal && !qrModal.classList.contains('hidden')) return;
+
         for (const q of queues) {
             try {
                 const res  = await fetch(q.pollUrl);

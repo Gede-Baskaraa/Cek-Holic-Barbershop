@@ -124,7 +124,9 @@ Route::middleware(['auth', 'role:customer', 'verified.email'])
         Route::get('dashboard', [Customer\QueueController::class, 'dashboard'])->name('dashboard');
 
         Route::get('branches/{branch}/queue/take', [Customer\QueueController::class, 'take'])->name('queue.take');
-        Route::post('branches/{branch}/queue', [Customer\QueueController::class, 'store'])->name('queue.store');
+        Route::post('branches/{branch}/queue', [Customer\QueueController::class, 'store'])
+            ->middleware('throttle:5,1')   // cegah spam ambil-batal antrean
+            ->name('queue.store');
 
         // Static routes MUST be before {queue} wildcard routes
         Route::get('queue/history', [Customer\QueueController::class, 'history'])->name('queue.history');
